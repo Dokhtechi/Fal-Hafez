@@ -1,0 +1,6 @@
+{
+  "name": "فال حافظ",
+  "description": "اپلیکیشن آفلاین فال حافظ با غزلیات کامل، تعبیر ساختاریافته، تحلیل بر اساس نیت و پشتیبانی اختیاری از Gemini API",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
