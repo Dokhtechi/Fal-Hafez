@@ -92,7 +92,7 @@ jobs:
           assert beyts == 4079, f"Expected 4079 beyts, got {beyts}"
           '
 
-      - name: Restore Debug Keystore
+      - name: Restore or Generate Debug Keystore
         env:
           SECRET_DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
@@ -103,9 +103,18 @@ jobs:
             echo "Restoring debug.keystore from repository debug.keystore.base64"
             tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
           else
-            echo "::error::Missing both DEBUG_KEYSTORE_BASE64 secret and debug.keystore.base64 file."
-            exit 1
+            echo "::warning::Neither DEBUG_KEYSTORE_BASE64 secret nor debug.keystore.base64 was found; generating a fresh debug.keystore for this build."
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
+          ls -lh debug.keystore
 
       - name: Configure Optional .env from Secrets
         env:
