@@ -5,15 +5,11 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <include domain="file" path="datastore" />
+        <exclude domain="file" path="hafez_audio_offline" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="file" path="datastore" />
+        <include domain="file" path="hafez_audio_offline" />
     </device-transfer>
-    -->
 </data-extraction-rules>

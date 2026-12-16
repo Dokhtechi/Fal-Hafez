@@ -1,6 +1,7 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.BatchDownloadUiState
@@ -41,6 +42,32 @@ sealed interface OptionalAiUiState {
     data class Error(val message: String) : OptionalAiUiState
 }
 
+enum class BackupOperationType {
+    NONE,
+    BACKING_UP,
+    RESTORING,
+}
+
+data class BackupTransferUiState(
+    val operation: BackupOperationType = BackupOperationType.NONE,
+    val processedFiles: Int = 0,
+    val totalFiles: Int = 0,
+    val includeAudioFiles: Boolean = true,
+    val includeAppSettings: Boolean = true,
+    val lastStatusMessage: String? = null,
+    val isLastStatusError: Boolean = false,
+) {
+    val isInProgress: Boolean
+        get() = operation != BackupOperationType.NONE
+
+    val progressFraction: Float?
+        get() = if (isInProgress && totalFiles > 0) {
+            (processedFiles.toFloat() / totalFiles.toFloat()).coerceIn(0f, 1f)
+        } else {
+            null
+        }
+}
+
 data class FalHafezUiState(
     val isLoadingDivan: Boolean = true,
     val activeTab: AppTab = AppTab.FAL,
@@ -62,7 +89,11 @@ data class FalHafezUiState(
     val isSettingsDialogOpen: Boolean = false,
     val falDrawCounter: Int = 0,
     val expandedBeytIndices: Set<Int> = emptySet(),
+    val backupState: BackupTransferUiState = BackupTransferUiState(),
 ) {
+    val isAudioTransferInProgress: Boolean
+        get() = backupState.isInProgress
+
     val isCurrentFavorite: Boolean
         get() = currentGhazal != null && favoriteIds.contains(currentGhazal.id)
 
@@ -547,6 +578,344 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
 
     fun cancelBatchAudioDownload() {
         batchDownloader.cancel()
+    }
+
+    fun setBackupIncludeAudio(include: Boolean) {
+        _uiState.update { state ->
+            state.copy(
+                backupState = state.backupState.copy(
+                    includeAudioFiles = include,
+                    lastStatusMessage = null,
+                    isLastStatusError = false,
+                ),
+            )
+        }
+    }
+
+    fun setBackupIncludeSettings(include: Boolean) {
+        _uiState.update { state ->
+            state.copy(
+                backupState = state.backupState.copy(
+                    includeAppSettings = include,
+                    lastStatusMessage = null,
+                    isLastStatusError = false,
+                ),
+            )
+        }
+    }
+
+    fun exportOfflineAudioToFolder(treeUri: Uri) {
+        backupAppToFolder(treeUri)
+    }
+
+    fun importOfflineAudioFromFolder(treeUri: Uri) {
+        restoreAppFromFolder(treeUri)
+    }
+
+    fun backupAppToFolder(treeUri: Uri) {
+        val currentBackup = _uiState.value.backupState
+        if (currentBackup.isInProgress) return
+        val includeAudio = currentBackup.includeAudioFiles
+        val includeSettings = currentBackup.includeAppSettings
+        if (!includeAudio && !includeSettings) {
+            val msg = "لطفاً حداقل یکی از گزینه‌های فایل‌های صوتی یا تنظیمات برنامه را انتخاب کنید."
+            _uiState.update {
+                it.copy(
+                    backupState = it.backupState.copy(
+                        lastStatusMessage = msg,
+                        isLastStatusError = true,
+                    ),
+                )
+            }
+            _snackbarEvents.tryEmit(msg)
+            return
+        }
+
+        viewModelScope.launch {
+            val stats = audioRepository.getOfflineCacheStats()
+            _uiState.update { state ->
+                state.copy(
+                    backupState = state.backupState.copy(
+                        operation = BackupOperationType.BACKING_UP,
+                        processedFiles = 0,
+                        totalFiles = if (includeAudio) stats.downloadedCount else 0,
+                        lastStatusMessage = null,
+                        isLastStatusError = false,
+                    ),
+                )
+            }
+            try {
+                val audioSummary = if (includeAudio) {
+                    audioRepository.exportOfflineAudioToTree(treeUri) { processed, total ->
+                        _uiState.update { state ->
+                            state.copy(
+                                backupState = state.backupState.copy(
+                                    processedFiles = processed,
+                                    totalFiles = total,
+                                ),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                }
+
+                val settingsWritten = if (includeSettings) {
+                    val prefsSnapshot = prefsRepository.readCurrentPreferences()
+                    val manifestJson = UserPreferencesRepository.serializeBackupManifestJson(
+                        prefs = prefsSnapshot,
+                        audioCount = stats.downloadedCount,
+                        audioTotalBytes = stats.totalBytes,
+                    )
+                    audioRepository.writeAppBackupManifestToTree(
+                        treeUri = treeUri,
+                        fileName = UserPreferencesRepository.BACKUP_MANIFEST_FILE_NAME,
+                        manifestJson = manifestJson,
+                    )
+                } else {
+                    false
+                }
+
+                val msg = buildBackupResultMessage(
+                    includeAudio = includeAudio,
+                    audioSummary = audioSummary,
+                    includeSettings = includeSettings,
+                    settingsWritten = settingsWritten,
+                    favoritesCount = _uiState.value.favoriteIds.size,
+                )
+                val hasError = (includeSettings && !settingsWritten) ||
+                    (audioSummary != null && audioSummary.failedCount > 0 && audioSummary.copiedCount == 0 && !settingsWritten)
+                _uiState.update { state ->
+                    state.copy(
+                        backupState = state.backupState.copy(
+                            operation = BackupOperationType.NONE,
+                            lastStatusMessage = msg,
+                            isLastStatusError = hasError,
+                        ),
+                    )
+                }
+                _snackbarEvents.tryEmit(msg)
+            } catch (ce: CancellationException) {
+                _uiState.update { state ->
+                    state.copy(backupState = state.backupState.copy(operation = BackupOperationType.NONE))
+                }
+                throw ce
+            } catch (_: Exception) {
+                val msg = "پشتیبان‌گیری در پوشهٔ انتخاب‌شده ناموفق بود."
+                _uiState.update { state ->
+                    state.copy(
+                        backupState = state.backupState.copy(
+                            operation = BackupOperationType.NONE,
+                            lastStatusMessage = msg,
+                            isLastStatusError = true,
+                        ),
+                    )
+                }
+                _snackbarEvents.tryEmit(msg)
+            }
+        }
+    }
+
+    fun restoreAppFromFolder(treeUri: Uri) {
+        val currentBackup = _uiState.value.backupState
+        if (currentBackup.isInProgress) return
+        val ghazals = _uiState.value.allGhazals
+        if (ghazals.isEmpty()) return
+
+        val includeAudio = currentBackup.includeAudioFiles
+        val includeSettings = currentBackup.includeAppSettings
+        if (!includeAudio && !includeSettings) {
+            val msg = "لطفاً حداقل یکی از گزینه‌های فایل‌های صوتی یا تنظیمات برنامه را انتخاب کنید."
+            _uiState.update {
+                it.copy(
+                    backupState = it.backupState.copy(
+                        lastStatusMessage = msg,
+                        isLastStatusError = true,
+                    ),
+                )
+            }
+            _snackbarEvents.tryEmit(msg)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { state ->
+                state.copy(
+                    backupState = state.backupState.copy(
+                        operation = BackupOperationType.RESTORING,
+                        processedFiles = 0,
+                        totalFiles = 0,
+                        lastStatusMessage = null,
+                        isLastStatusError = false,
+                    ),
+                )
+            }
+            try {
+                var restoredSettingsCount = 0
+                var settingsFound = false
+                if (includeSettings) {
+                    val manifestRaw = audioRepository.readAppBackupManifestFromTree(
+                        treeUri = treeUri,
+                        fileName = UserPreferencesRepository.BACKUP_MANIFEST_FILE_NAME,
+                    )
+                    val parsed = manifestRaw?.let { UserPreferencesRepository.parseBackupManifestJson(it) }
+                    if (parsed != null) {
+                        settingsFound = true
+                        restoredSettingsCount = parsed.preferences.favoriteGhazalIds.size
+                        prefsRepository.restorePreferences(parsed.preferences, mergeFavorites = true)
+                    }
+                }
+
+                val audioSummary = if (includeAudio) {
+                    audioRepository.importOfflineAudioFromTree(treeUri, ghazals) { processed, total ->
+                        _uiState.update { state ->
+                            state.copy(
+                                backupState = state.backupState.copy(
+                                    processedFiles = processed,
+                                    totalFiles = total,
+                                ),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                }
+
+                audioController.refreshOfflineStatus(_uiState.value.currentGhazal)
+                batchDownloader.refreshStats(ghazals.size)
+
+                val msg = buildRestoreResultMessage(
+                    includeAudio = includeAudio,
+                    audioSummary = audioSummary,
+                    includeSettings = includeSettings,
+                    settingsFound = settingsFound,
+                    restoredFavoritesCount = restoredSettingsCount,
+                )
+                val nothingFound = !settingsFound &&
+                    (audioSummary == null || (audioSummary.copiedCount == 0 && audioSummary.skippedCount == 0 && audioSummary.failedCount == 0))
+                _uiState.update { state ->
+                    state.copy(
+                        backupState = state.backupState.copy(
+                            operation = BackupOperationType.NONE,
+                            lastStatusMessage = msg,
+                            isLastStatusError = nothingFound,
+                        ),
+                    )
+                }
+                _snackbarEvents.tryEmit(msg)
+            } catch (ce: CancellationException) {
+                _uiState.update { state ->
+                    state.copy(backupState = state.backupState.copy(operation = BackupOperationType.NONE))
+                }
+                throw ce
+            } catch (_: Exception) {
+                val msg = "بازیابی نسخهٔ پشتیبان از پوشهٔ انتخاب‌شده ناموفق بود."
+                _uiState.update { state ->
+                    state.copy(
+                        backupState = state.backupState.copy(
+                            operation = BackupOperationType.NONE,
+                            lastStatusMessage = msg,
+                            isLastStatusError = true,
+                        ),
+                    )
+                }
+                _snackbarEvents.tryEmit(msg)
+            }
+        }
+    }
+
+    private fun buildBackupResultMessage(
+        includeAudio: Boolean,
+        audioSummary: com.example.audio.AudioTransferSummary?,
+        includeSettings: Boolean,
+        settingsWritten: Boolean,
+        favoritesCount: Int,
+    ): String {
+        val parts = mutableListOf<String>()
+        if (includeSettings) {
+            if (settingsWritten) {
+                val favNote = if (favoritesCount > 0) {
+                    " و ${PersianNumbers.toPersian(favoritesCount)} غزل علاقه‌مندی"
+                } else {
+                    ""
+                }
+                parts.add("تنظیمات برنامه$favNote ذخیره شد")
+            } else {
+                parts.add("ذخیرهٔ تنظیمات برنامه ناموفق بود")
+            }
+        }
+        if (includeAudio && audioSummary != null) {
+            when {
+                audioSummary.copiedCount == 0 && audioSummary.skippedCount == 0 && audioSummary.failedCount == 0 ->
+                    parts.add("فایل صوتی دانلودشده‌ای برای کپی وجود نداشت")
+                audioSummary.copiedCount == 0 && audioSummary.failedCount == 0 ->
+                    parts.add("همهٔ ${PersianNumbers.toPersian(audioSummary.skippedCount)} فایل صوتی از قبل در این پوشه موجود بودند")
+                else -> buildString {
+                    append(PersianNumbers.toPersian(audioSummary.copiedCount))
+                    append(" فایل صوتی کپی شد")
+                    if (audioSummary.skippedCount > 0) {
+                        append(" (")
+                        append(PersianNumbers.toPersian(audioSummary.skippedCount))
+                        append(" مورد از قبل موجود)")
+                    }
+                    if (audioSummary.failedCount > 0) {
+                        append("، ")
+                        append(PersianNumbers.toPersian(audioSummary.failedCount))
+                        append(" مورد ناموفق")
+                    }
+                }.let { parts.add(it) }
+            }
+        }
+        return "پشتیبان‌گیری: ${parts.joinToString("؛ ")}."
+    }
+
+    private fun buildRestoreResultMessage(
+        includeAudio: Boolean,
+        audioSummary: com.example.audio.AudioTransferSummary?,
+        includeSettings: Boolean,
+        settingsFound: Boolean,
+        restoredFavoritesCount: Int,
+    ): String {
+        val parts = mutableListOf<String>()
+        if (includeSettings) {
+            if (settingsFound) {
+                val favNote = if (restoredFavoritesCount > 0) {
+                    " و ${PersianNumbers.toPersian(restoredFavoritesCount)} علاقه‌مندی"
+                } else {
+                    ""
+                }
+                parts.add("تنظیمات$favNote بازیابی شد")
+            } else if (!includeAudio) {
+                parts.add("فایل پشتیبان تنظیمات در این پوشه یافت نشد")
+            }
+        }
+        if (includeAudio && audioSummary != null) {
+            when {
+                audioSummary.copiedCount == 0 && audioSummary.skippedCount == 0 && audioSummary.failedCount == 0 ->
+                    if (!settingsFound) {
+                        parts.add("نسخهٔ پشتیبان یا فایل صوتی معتبری در این پوشه یافت نشد")
+                    } else {
+                        parts.add("فایل صوتی‌ای در پوشه نبود")
+                    }
+                audioSummary.copiedCount == 0 && audioSummary.failedCount == 0 ->
+                    parts.add("همهٔ ${PersianNumbers.toPersian(audioSummary.skippedCount)} فایل صوتی پوشه از قبل در برنامه آماده‌اند")
+                else -> buildString {
+                    append(PersianNumbers.toPersian(audioSummary.copiedCount))
+                    append(" فایل صوتی بازیابی شد")
+                    if (audioSummary.skippedCount > 0) {
+                        append(" (")
+                        append(PersianNumbers.toPersian(audioSummary.skippedCount))
+                        append(" مورد از قبل موجود)")
+                    }
+                    if (audioSummary.failedCount > 0) {
+                        append("، ")
+                        append(PersianNumbers.toPersian(audioSummary.failedCount))
+                        append(" مورد نامعتبر")
+                    }
+                }.let { parts.add(it) }
+            }
+        }
+        return "بازیابی: ${parts.joinToString("؛ ")}."
     }
 
     private fun onSingleAudioCacheChanged() {

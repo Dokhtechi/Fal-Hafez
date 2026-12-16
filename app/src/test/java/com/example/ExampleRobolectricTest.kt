@@ -302,4 +302,29 @@ class ExampleRobolectricTest {
         // Cleanup
         audioRepo.clearAllOfflineAudio()
     }
+
+    @Test
+    fun backupManifestRoundTripPreservesPreferencesAndAudioStats() {
+        val originalPrefs = com.example.data.UserLocalPreferences(
+            favoriteGhazalIds = setOf(1, 42, 184),
+            optionalGeminiApiKey = "test-key-123",
+            fontScaleMultiplier = 1.20f,
+            recentDrawnIds = listOf(10, 42, 184),
+            themeMode = com.example.data.AppThemeMode.DARK,
+        )
+        val json = com.example.data.UserPreferencesRepository.serializeBackupManifestJson(
+            prefs = originalPrefs,
+            audioCount = 12,
+            audioTotalBytes = 4_500_000L,
+            createdAtMillis = 1_765_000_000_000L,
+        )
+        val parsed = com.example.data.UserPreferencesRepository.parseBackupManifestJson(json)
+        assertEquals(12, parsed?.audioCount)
+        assertEquals(4_500_000L, parsed?.audioTotalBytes)
+        assertEquals(setOf(1, 42, 184), parsed?.preferences?.favoriteGhazalIds)
+        assertEquals(com.example.data.AppThemeMode.DARK, parsed?.preferences?.themeMode)
+        assertEquals(1.20f, parsed?.preferences?.fontScaleMultiplier ?: 0f, 0.001f)
+        assertEquals(listOf(10, 42, 184), parsed?.preferences?.recentDrawnIds)
+        assertEquals("test-key-123", parsed?.preferences?.optionalGeminiApiKey)
+    }
 }

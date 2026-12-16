@@ -1,6 +1,8 @@
 package com.example.audio
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Log
 import com.example.data.NetworkChecker
 import com.example.model.Ghazal
@@ -54,6 +56,12 @@ sealed interface AudioDownloadResult {
         val isStorageError: Boolean = false,
     ) : AudioDownloadResult
 }
+
+data class AudioTransferSummary(
+    val copiedCount: Int = 0,
+    val skippedCount: Int = 0,
+    val failedCount: Int = 0,
+)
 
 /**
  * Verse-verified audio repository for Hafez ghazals (1..495) with isolated
@@ -204,6 +212,314 @@ class GhazalAudioRepository(
             }
         }
         return deletedMp3Count
+    }
+
+    suspend fun exportOfflineAudioToTree(
+        treeUri: Uri,
+        onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
+    ): AudioTransferSummary = withContext(Dispatchers.IO) {
+        val dir = offlineDir()
+        if (!dir.isDirectory) return@withContext AudioTransferSummary()
+        val mp3Files = dir.listFiles { f ->
+            f.isFile && f.name.endsWith(".mp3") && f.length() >= MIN_VALID_AUDIO_BYTES
+        }.orEmpty().sortedBy { it.name }
+        if (mp3Files.isEmpty()) return@withContext AudioTransferSummary()
+
+        val resolver = context.contentResolver
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+        val existingChildren = queryTreeChildren(treeUri).toMutableMap()
+
+        var copied = 0
+        var skipped = 0
+        var failed = 0
+        val total = mp3Files.size
+
+        mp3Files.forEachIndexed { index, mp3File ->
+            currentCoroutineContext().ensureActive()
+            val number = extractGhazalNumberFromAudioName(mp3File.name)
+            val metaFile = number?.let { metaFileFor(it) }?.takeIf { it.isFile }
+
+            val existingMp3 = existingChildren[mp3File.name]
+            val mp3AlreadyIdentical = existingMp3 != null && existingMp3.sizeBytes == mp3File.length()
+            val mp3Ok = if (mp3AlreadyIdentical) {
+                true
+            } else {
+                copyLocalFileToTree(
+                    resolver = resolver,
+                    treeUri = treeUri,
+                    parentDocUri = parentDocUri,
+                    localFile = mp3File,
+                    mimeType = "audio/mpeg",
+                    existing = existingMp3,
+                )?.also { newChild ->
+                    existingChildren[mp3File.name] = newChild
+                } != null
+            }
+
+            if (metaFile != null) {
+                val existingMeta = existingChildren[metaFile.name]
+                val metaIdentical = existingMeta != null && existingMeta.sizeBytes == metaFile.length()
+                if (!metaIdentical) {
+                    copyLocalFileToTree(
+                        resolver = resolver,
+                        treeUri = treeUri,
+                        parentDocUri = parentDocUri,
+                        localFile = metaFile,
+                        mimeType = "application/octet-stream",
+                        existing = existingMeta,
+                    )?.also { newChild ->
+                        existingChildren[metaFile.name] = newChild
+                    }
+                }
+            }
+
+            when {
+                !mp3Ok -> failed++
+                mp3AlreadyIdentical -> skipped++
+                else -> copied++
+            }
+            onProgress(index + 1, total)
+        }
+
+        AudioTransferSummary(copiedCount = copied, skippedCount = skipped, failedCount = failed)
+    }
+
+    suspend fun writeAppBackupManifestToTree(
+        treeUri: Uri,
+        fileName: String,
+        manifestJson: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val resolver = context.contentResolver
+            val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+            val existingChildren = queryTreeChildren(treeUri)
+            listOf(fileName, "$fileName.json").distinct().forEach { candidateName ->
+                existingChildren[candidateName]?.let { existing ->
+                    runCatching { DocumentsContract.deleteDocument(resolver, existing.uri) }
+                }
+            }
+            val createdUri = DocumentsContract.createDocument(
+                resolver,
+                parentDocUri,
+                "application/octet-stream",
+                fileName,
+            ) ?: return@withContext false
+            resolver.openOutputStream(createdUri, "w")?.use { output ->
+                output.write(manifestJson.toByteArray(Charsets.UTF_8))
+                output.flush()
+            } ?: return@withContext false
+            true
+        }.onFailure { err ->
+            Log.w(TAG, "Failed writing backup manifest $fileName", err)
+        }.getOrDefault(false)
+    }
+
+    suspend fun readAppBackupManifestFromTree(
+        treeUri: Uri,
+        fileName: String,
+    ): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val existingChildren = queryTreeChildren(treeUri)
+            val entry = existingChildren[fileName] ?: existingChildren["$fileName.json"] ?: return@withContext null
+            context.contentResolver.openInputStream(entry.uri)
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+        }.onFailure { err ->
+            Log.w(TAG, "Failed reading backup manifest $fileName", err)
+        }.getOrNull()
+    }
+
+    suspend fun importOfflineAudioFromTree(
+        treeUri: Uri,
+        allGhazals: List<Ghazal>,
+        onProgress: (processed: Int, total: Int) -> Unit = { _, _ -> },
+    ): AudioTransferSummary = withContext(Dispatchers.IO) {
+        val dir = offlineDir()
+        if (!dir.exists() && !dir.mkdirs()) {
+            return@withContext AudioTransferSummary(failedCount = 1)
+        }
+        val ghazalByNumber = allGhazals.associateBy { it.number }
+        val children = queryTreeChildren(treeUri)
+        if (children.isEmpty()) return@withContext AudioTransferSummary()
+
+        val resolver = context.contentResolver
+        var copied = 0
+        var skipped = 0
+        var failed = 0
+
+        val audioEntries = children.values
+            .mapNotNull { child ->
+                val num = extractGhazalNumberFromAudioName(child.displayName) ?: return@mapNotNull null
+                num to child
+            }
+            .sortedBy { it.first }
+        val total = audioEntries.size
+
+        audioEntries.forEachIndexed { index, (number, audioChild) ->
+            currentCoroutineContext().ensureActive()
+            val ghazal = ghazalByNumber[number]
+            if (ghazal == null) {
+                onProgress(index + 1, total)
+                return@forEachIndexed
+            }
+            if (findVerifiedOfflineAudio(ghazal) != null) {
+                skipped++
+                onProgress(index + 1, total)
+                return@forEachIndexed
+            }
+
+            val metaChild = children["ghazal_$number.meta.json"]
+                ?: children["ghazal_$number.meta.json.json"]
+
+            val expectedMatlaKey = computeMatlaKey(ghazal)
+            val parsedMetaText = if (metaChild != null) {
+                runCatching {
+                    resolver.openInputStream(metaChild.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                }.getOrNull()
+            } else {
+                null
+            }
+
+            if (!parsedMetaText.isNullOrBlank()) {
+                val metaValid = runCatching {
+                    val obj = JSONObject(parsedMetaText)
+                    obj.optInt("ghazalNumber", -1) == number &&
+                        obj.optString("matlaKey", "") == expectedMatlaKey
+                }.getOrDefault(false)
+                if (!metaValid) {
+                    failed++
+                    onProgress(index + 1, total)
+                    return@forEachIndexed
+                }
+            }
+
+            val partFile = partFileFor(number)
+            val targetFile = audioFileFor(number)
+            val metaFile = metaFileFor(number)
+            runCatching { partFile.delete() }
+
+            val copySuccess = runCatching {
+                resolver.openInputStream(audioChild.uri)?.use { input ->
+                    FileOutputStream(partFile).use { output ->
+                        input.copyTo(output, bufferSize = 16 * 1024)
+                        output.flush()
+                    }
+                } ?: return@runCatching false
+
+                if (!partFile.isFile || partFile.length() < MIN_VALID_AUDIO_BYTES) {
+                    runCatching { partFile.delete() }
+                    return@runCatching false
+                }
+                if (targetFile.exists()) targetFile.delete()
+                if (!partFile.renameTo(targetFile)) {
+                    partFile.copyTo(targetFile, overwrite = true)
+                    partFile.delete()
+                }
+                val finalMetaText = if (!parsedMetaText.isNullOrBlank()) {
+                    parsedMetaText
+                } else {
+                    JSONObject().apply {
+                        put("ghazalId", ghazal.id)
+                        put("ghazalNumber", ghazal.number)
+                        put("matlaKey", expectedMatlaKey)
+                        put("narratorName", GhazalAudioUiState.DEFAULT_NARRATOR_NAME)
+                        put("sourceLabel", "بازیابی‌شده از پوشه پشتیبان")
+                        put("isGarmaroudiVoice", true)
+                        put("fileSizeBytes", targetFile.length())
+                    }.toString()
+                }
+                metaFile.writeText(finalMetaText, Charsets.UTF_8)
+                true
+            }.getOrDefault(false)
+
+            if (copySuccess) {
+                copied++
+            } else {
+                runCatching { partFile.delete() }
+                failed++
+            }
+            onProgress(index + 1, total)
+        }
+
+        AudioTransferSummary(copiedCount = copied, skippedCount = skipped, failedCount = failed)
+    }
+
+    private data class TreeChildEntry(
+        val documentId: String,
+        val displayName: String,
+        val sizeBytes: Long,
+        val uri: Uri,
+    )
+
+    private fun queryTreeChildren(treeUri: Uri): Map<String, TreeChildEntry> {
+        val resolver = context.contentResolver
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+        )
+        val result = HashMap<String, TreeChildEntry>()
+        runCatching {
+            resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                while (cursor.moveToNext()) {
+                    val docId = if (idCol >= 0) cursor.getString(idCol).orEmpty() else ""
+                    val name = if (nameCol >= 0) cursor.getString(nameCol).orEmpty() else ""
+                    val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else -1L
+                    if (docId.isNotEmpty() && name.isNotEmpty()) {
+                        result[name] = TreeChildEntry(
+                            documentId = docId,
+                            displayName = name,
+                            sizeBytes = size,
+                            uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId),
+                        )
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private fun copyLocalFileToTree(
+        resolver: android.content.ContentResolver,
+        treeUri: Uri,
+        parentDocUri: Uri,
+        localFile: File,
+        mimeType: String,
+        existing: TreeChildEntry?,
+    ): TreeChildEntry? = runCatching {
+        if (existing != null) {
+            runCatching { DocumentsContract.deleteDocument(resolver, existing.uri) }
+        }
+        val createdUri = DocumentsContract.createDocument(resolver, parentDocUri, mimeType, localFile.name)
+            ?: return null
+        resolver.openOutputStream(createdUri, "w")?.use { output ->
+            localFile.inputStream().use { input ->
+                input.copyTo(output, bufferSize = 16 * 1024)
+            }
+            output.flush()
+        } ?: return null
+        val createdId = DocumentsContract.getDocumentId(createdUri)
+        TreeChildEntry(
+            documentId = createdId,
+            displayName = localFile.name,
+            sizeBytes = localFile.length(),
+            uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, createdId),
+        )
+    }.onFailure { err ->
+        Log.w(TAG, "Failed exporting ${localFile.name} to SAF tree", err)
+    }.getOrNull()
+
+    private fun extractGhazalNumberFromAudioName(name: String): Int? {
+        val match = Regex("""^ghazal_(\d+)\.mp3$""", RegexOption.IGNORE_CASE).matchEntire(name.trim()) ?: return null
+        val num = match.groupValues[1].toIntOrNull() ?: return null
+        return num.takeIf { it in 1..495 }
     }
 
     /**

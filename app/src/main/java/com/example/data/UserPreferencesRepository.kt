@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -142,4 +143,148 @@ class UserPreferencesRepository(
         }
         return nextScale
     }
+
+    suspend fun readCurrentPreferences(): UserLocalPreferences {
+        val prefs = context.falDataStore.data.first()
+        return mapPreferences(prefs)
+    }
+
+    suspend fun restorePreferences(
+        restored: UserLocalPreferences,
+        mergeFavorites: Boolean = true,
+    ) {
+        context.falDataStore.edit { prefs ->
+            val targetFavorites = if (mergeFavorites) {
+                val existing = prefs[Keys.FAVORITE_IDS]
+                    .orEmpty()
+                    .mapNotNull { it.toIntOrNull() }
+                    .toSet()
+                (existing + restored.favoriteGhazalIds).map { it.toString() }.toSet()
+            } else {
+                restored.favoriteGhazalIds.map { it.toString() }.toSet()
+            }
+            prefs[Keys.FAVORITE_IDS] = targetFavorites
+            prefs[Keys.THEME_MODE] = restored.themeMode.id
+            prefs[Keys.FONT_SCALE] = restored.fontScaleMultiplier.coerceIn(0.9f, 1.45f)
+
+            val existingRecent = prefs[Keys.RECENT_DRAWN_IDS]
+                .orEmpty()
+                .split(',')
+                .mapNotNull { it.trim().toIntOrNull() }
+            val mergedRecent = (restored.recentDrawnIds + existingRecent)
+                .distinct()
+                .takeLast(25)
+            if (mergedRecent.isNotEmpty()) {
+                prefs[Keys.RECENT_DRAWN_IDS] = mergedRecent.joinToString(",")
+            }
+
+            if (restored.optionalGeminiApiKey.isNotBlank()) {
+                prefs[Keys.OPTIONAL_GEMINI_KEY] = restored.optionalGeminiApiKey.trim()
+            }
+        }
+    }
+
+    private fun mapPreferences(prefs: Preferences): UserLocalPreferences {
+        val favSet = prefs[Keys.FAVORITE_IDS]
+            .orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+            .toSet()
+        val recentList = prefs[Keys.RECENT_DRAWN_IDS]
+            .orEmpty()
+            .split(',')
+            .mapNotNull { it.trim().toIntOrNull() }
+        return UserLocalPreferences(
+            favoriteGhazalIds = favSet,
+            optionalGeminiApiKey = prefs[Keys.OPTIONAL_GEMINI_KEY].orEmpty().trim(),
+            fontScaleMultiplier = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.9f, 1.45f),
+            recentDrawnIds = recentList,
+            themeMode = AppThemeMode.fromId(prefs[Keys.THEME_MODE]),
+        )
+    }
+
+    companion object {
+        const val BACKUP_MANIFEST_FILE_NAME = "fal_hafez_app_backup.json"
+        const val CURRENT_BACKUP_VERSION = 1
+
+        fun serializeBackupManifestJson(
+            prefs: UserLocalPreferences,
+            audioCount: Int,
+            audioTotalBytes: Long,
+            createdAtMillis: Long = System.currentTimeMillis(),
+        ): String {
+            val prefsObj = org.json.JSONObject().apply {
+                put("favoriteGhazalIds", org.json.JSONArray(prefs.favoriteGhazalIds.sorted()))
+                put("recentDrawnIds", org.json.JSONArray(prefs.recentDrawnIds))
+                put("themeMode", prefs.themeMode.id)
+                put("fontScaleMultiplier", prefs.fontScaleMultiplier.toDouble())
+                if (prefs.optionalGeminiApiKey.isNotBlank()) {
+                    put("optionalGeminiApiKey", prefs.optionalGeminiApiKey)
+                }
+            }
+            return org.json.JSONObject().apply {
+                put("backupVersion", CURRENT_BACKUP_VERSION)
+                put("appId", "com.aistudio.falhafez.krmzpq")
+                put("createdAtMillis", createdAtMillis)
+                put("audioCount", audioCount)
+                put("audioTotalBytes", audioTotalBytes)
+                put("preferences", prefsObj)
+            }.toString(2)
+        }
+
+        fun parseBackupManifestJson(rawJson: String): AppBackupManifest? = runCatching {
+            val root = org.json.JSONObject(rawJson)
+            val prefsObj = root.optJSONObject("preferences") ?: return@runCatching null
+
+            val favArray = prefsObj.optJSONArray("favoriteGhazalIds")
+            val favorites = buildSet {
+                if (favArray != null) {
+                    for (i in 0 until favArray.length()) {
+                        val id = favArray.optInt(i, -1)
+                        if (id > 0) add(id)
+                    }
+                }
+            }
+
+            val recentArray = prefsObj.optJSONArray("recentDrawnIds")
+            val recent = buildList {
+                if (recentArray != null) {
+                    for (i in 0 until recentArray.length()) {
+                        val id = recentArray.optInt(i, -1)
+                        if (id > 0) add(id)
+                    }
+                }
+            }
+
+            val scale = prefsObj.optDouble("fontScaleMultiplier", 1.0)
+                .toFloat()
+                .takeIf { it.isFinite() }
+                ?.coerceIn(0.9f, 1.45f)
+                ?: 1.0f
+
+            AppBackupManifest(
+                backupVersion = root.optInt("backupVersion", CURRENT_BACKUP_VERSION),
+                appId = root.optString("appId", ""),
+                createdAtMillis = root.optLong("createdAtMillis", 0L),
+                audioCount = root.optInt("audioCount", 0),
+                audioTotalBytes = root.optLong("audioTotalBytes", 0L),
+                preferences = UserLocalPreferences(
+                    favoriteGhazalIds = favorites,
+                    optionalGeminiApiKey = prefsObj.optString("optionalGeminiApiKey", "").trim(),
+                    fontScaleMultiplier = scale,
+                    recentDrawnIds = recent,
+                    themeMode = AppThemeMode.fromId(prefsObj.optString("themeMode", AppThemeMode.SYSTEM.id)),
+                ),
+            )
+        }.getOrNull()
+    }
 }
+
+data class AppBackupManifest(
+    val backupVersion: Int,
+    val appId: String,
+    val createdAtMillis: Long,
+    val audioCount: Int,
+    val audioTotalBytes: Long,
+    val preferences: UserLocalPreferences,
+)
+

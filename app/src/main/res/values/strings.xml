@@ -112,7 +112,18 @@
     <string name="settings_about_creator_label">سازنده</string>
     <string name="settings_about_creator_name">آقای محمد عظیمی</string>
     <string name="settings_about_version_label">شماره ورژن</string>
-    <string name="settings_about_version_value">V.1.0</string>
+    <string name="settings_about_version_value">V.1.1</string>
     <string name="settings_about_date_label">تاریخ ساخت برنامه</string>
     <string name="settings_about_date_value">۱۴۰۵/۰۹/۲۴</string>
+    <string name="settings_export_offline_audio">پشتیبان‌گیری در پوشه</string>
+    <string name="settings_import_offline_audio">بازگردانی از پوشه</string>
+    <string name="settings_audio_backup_hint">برای حفظ فایل‌های صوتی هنگام حذف یا تغییر گوشی، می‌توانید از آن‌ها در یک پوشهٔ دلخواه پشتیبان بگیرید.</string>
+    <string name="settings_backup_restore_title">پشتیبان‌گیری و بازیابی برنامه</string>
+    <string name="settings_backup_restore_desc">از فایل‌های صوتی دانلودشده، علاقه‌مندی‌ها و تنظیمات برنامه در یک پوشهٔ دلخواه نسخهٔ پشتیبان بسازید یا آن را بازیابی کنید.</string>
+    <string name="settings_backup_include_audio">فایل‌های صوتی دانلودشده (%1$s از %2$s)</string>
+    <string name="settings_backup_include_settings">تنظیمات، تم و علاقه‌مندی‌ها (%1$s مورد)</string>
+    <string name="settings_backup_action">پشتیبان‌گیری</string>
+    <string name="settings_restore_action">بازیابی</string>
+    <string name="settings_backup_in_progress">در حال پشتیبان‌گیری…</string>
+    <string name="settings_restore_in_progress">در حال بازیابی…</string>
 </resources>

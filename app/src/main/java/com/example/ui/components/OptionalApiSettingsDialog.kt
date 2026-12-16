@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -41,17 +44,21 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -85,6 +92,8 @@ import com.example.audio.OfflineAudioCacheStats
 import com.example.data.AppThemeMode
 import com.example.ui.theme.FalTheme
 import com.example.util.PersianNumbers
+import com.example.viewmodel.BackupOperationType
+import com.example.viewmodel.BackupTransferUiState
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -93,8 +102,11 @@ fun AppSettingsDialog(
     currentFontScale: Float,
     currentApiKey: String,
     isOnline: Boolean,
+    favoritesCount: Int = 0,
     offlineAudioStats: OfflineAudioCacheStats = OfflineAudioCacheStats(),
     batchDownloadState: BatchDownloadUiState = BatchDownloadUiState(),
+    backupState: BackupTransferUiState = BackupTransferUiState(),
+    isAudioTransferInProgress: Boolean = false,
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onSelectFontScale: (Float) -> Unit,
     onSaveKey: (String) -> Unit,
@@ -102,6 +114,12 @@ fun AppSettingsDialog(
     onPauseBatchDownload: () -> Unit = {},
     onCancelBatchDownload: () -> Unit = {},
     onClearOfflineAudioCache: () -> Unit = {},
+    onToggleBackupIncludeAudio: (Boolean) -> Unit = {},
+    onToggleBackupIncludeSettings: (Boolean) -> Unit = {},
+    onBackupAppToFolder: (Uri) -> Unit = {},
+    onRestoreAppFromFolder: (Uri) -> Unit = {},
+    onExportOfflineAudioToFolder: (Uri) -> Unit = onBackupAppToFolder,
+    onImportOfflineAudioFromFolder: (Uri) -> Unit = onRestoreAppFromFolder,
     onDismiss: () -> Unit,
 ) {
     val ext = FalTheme.extendedColors
@@ -228,10 +246,26 @@ fun AppSettingsDialog(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
 
-                // 3. Compact Expandable Batch Audio Downloader Section
+                // 3. Dedicated App & Audio Backup / Restore Section
+                AppBackupRestoreSection(
+                    favoritesCount = favoritesCount,
+                    totalGhazalsCount = batchDownloadState.totalCount.coerceAtLeast(495),
+                    offlineAudioStats = offlineAudioStats,
+                    batchDownloadRunning = batchDownloadState.status == BatchDownloadStatus.RUNNING,
+                    backupState = backupState,
+                    onToggleIncludeAudio = onToggleBackupIncludeAudio,
+                    onToggleIncludeSettings = onToggleBackupIncludeSettings,
+                    onBackupToFolder = onBackupAppToFolder,
+                    onRestoreFromFolder = onRestoreAppFromFolder,
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+
+                // 4. Compact Expandable Batch Audio Downloader Section
                 BatchOfflineAudioSection(
                     offlineAudioStats = offlineAudioStats,
                     batchDownloadState = batchDownloadState,
+                    isAudioTransferInProgress = isAudioTransferInProgress || backupState.isInProgress,
                     onStartOrResume = onStartOrResumeBatchDownload,
                     onPause = onPauseBatchDownload,
                     onCancel = onCancelBatchDownload,
@@ -240,7 +274,7 @@ fun AppSettingsDialog(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
 
-                // 4. About App Creator Card
+                // 5. About App Creator Card
                 AboutCreatorSection()
             }
         },
@@ -586,9 +620,313 @@ private fun FontScaleTile(
 }
 
 @Composable
+private fun AppBackupRestoreSection(
+    favoritesCount: Int,
+    totalGhazalsCount: Int,
+    offlineAudioStats: OfflineAudioCacheStats,
+    batchDownloadRunning: Boolean,
+    backupState: BackupTransferUiState,
+    onToggleIncludeAudio: (Boolean) -> Unit,
+    onToggleIncludeSettings: (Boolean) -> Unit,
+    onBackupToFolder: (Uri) -> Unit,
+    onRestoreFromFolder: (Uri) -> Unit,
+) {
+    val backupFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            onBackupToFolder(uri)
+        }
+    }
+    val restoreFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            onRestoreFromFolder(uri)
+        }
+    }
+
+    val controlsEnabled = !backupState.isInProgress && !batchDownloadRunning
+    val canStartAction = controlsEnabled && (backupState.includeAudioFiles || backupState.includeAppSettings)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+            .testTag("app_backup_restore_card"),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Backup,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_backup_restore_title),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (offlineAudioStats.totalBytes > 0L) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Text(
+                            text = GhazalAudioRepository.formatFileSizePersian(offlineAudioStats.totalBytes),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.settings_backup_restore_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            // Selectable items to back up / restore
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BackupSelectionRow(
+                    label = stringResource(
+                        R.string.settings_backup_include_audio,
+                        PersianNumbers.toPersian(offlineAudioStats.downloadedCount),
+                        PersianNumbers.toPersian(totalGhazalsCount),
+                    ),
+                    checked = backupState.includeAudioFiles,
+                    enabled = controlsEnabled,
+                    onCheckedChange = onToggleIncludeAudio,
+                    modifier = Modifier.testTag("backup_toggle_audio"),
+                )
+                BackupSelectionRow(
+                    label = stringResource(
+                        R.string.settings_backup_include_settings,
+                        PersianNumbers.toPersian(favoritesCount),
+                    ),
+                    checked = backupState.includeAppSettings,
+                    enabled = controlsEnabled,
+                    onCheckedChange = onToggleIncludeSettings,
+                    modifier = Modifier.testTag("backup_toggle_settings"),
+                )
+            }
+
+            if (backupState.isInProgress) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val progressTitle = if (backupState.operation == BackupOperationType.BACKING_UP) {
+                        stringResource(R.string.settings_backup_in_progress)
+                    } else {
+                        stringResource(R.string.settings_restore_in_progress)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = progressTitle,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        if (backupState.totalFiles > 0) {
+                            Text(
+                                text = "${PersianNumbers.toPersian(backupState.processedFiles)} از ${PersianNumbers.toPersian(backupState.totalFiles)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    val fraction = backupState.progressFraction
+                    if (fraction != null) {
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50)),
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50)),
+                        )
+                    }
+                }
+            }
+
+            val statusMsg = backupState.lastStatusMessage
+            AnimatedVisibility(visible = !statusMsg.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (backupState.isLastStatusError) {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = statusMsg.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (backupState.isLastStatusError) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .testTag("backup_status_message"),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { backupFolderLauncher.launch(null) },
+                    enabled = canStartAction,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("backup_app_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CloudUpload,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = stringResource(R.string.settings_backup_action),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { restoreFolderLauncher.launch(null) },
+                    enabled = canStartAction,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("restore_app_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Restore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = stringResource(R.string.settings_restore_action),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupSelectionRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = { if (enabled) onCheckedChange(!checked) },
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        border = BorderStroke(
+            1.dp,
+            if (checked) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                enabled = enabled,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun BatchOfflineAudioSection(
     offlineAudioStats: OfflineAudioCacheStats,
     batchDownloadState: BatchDownloadUiState,
+    isAudioTransferInProgress: Boolean = false,
     onStartOrResume: () -> Unit,
     onPause: () -> Unit,
     onCancel: () -> Unit,
@@ -928,7 +1266,7 @@ private fun BatchOfflineAudioSection(
                         }
                     }
 
-                    if (effectiveDownloaded > 0 && batchDownloadState.status != BatchDownloadStatus.RUNNING) {
+                    if (effectiveDownloaded > 0 && batchDownloadState.status != BatchDownloadStatus.RUNNING && !isAudioTransferInProgress) {
                         OutlinedButton(
                             onClick = onRequestClearCache,
                             shape = RoundedCornerShape(14.dp),

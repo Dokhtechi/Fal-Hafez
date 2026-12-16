@@ -254,4 +254,29 @@ class ExampleUnitTest {
         )
         assertTrue(result is OptionalAiResult.Error)
     }
+
+    @Test
+    fun backupTransferUiStateCalculatesProgressAndBusyStateCorrectly() {
+        val idle = com.example.viewmodel.BackupTransferUiState()
+        assertFalse(idle.isInProgress)
+        assertNull(idle.progressFraction)
+        assertTrue(idle.includeAudioFiles)
+        assertTrue(idle.includeAppSettings)
+
+        val running = idle.copy(
+            operation = com.example.viewmodel.BackupOperationType.BACKING_UP,
+            processedFiles = 25,
+            totalFiles = 100,
+        )
+        assertTrue(running.isInProgress)
+        assertEquals(0.25f, running.progressFraction ?: 0f, 0.001f)
+
+        val restoringManifestOnly = idle.copy(
+            operation = com.example.viewmodel.BackupOperationType.RESTORING,
+            processedFiles = 0,
+            totalFiles = 0,
+        )
+        assertTrue(restoringManifestOnly.isInProgress)
+        assertNull(restoringManifestOnly.progressFraction)
+    }
 }

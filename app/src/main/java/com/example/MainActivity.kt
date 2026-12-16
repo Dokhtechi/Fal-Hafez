@@ -315,8 +315,11 @@ fun FalHafezApp(
                     currentFontScale = state.fontScaleMultiplier,
                     currentApiKey = state.optionalApiKey,
                     isOnline = state.isOnline,
+                    favoritesCount = state.favoriteIds.size,
                     offlineAudioStats = audioState.offlineCacheStats,
                     batchDownloadState = batchDownloadState,
+                    backupState = state.backupState,
+                    isAudioTransferInProgress = state.isAudioTransferInProgress,
                     onSelectThemeMode = viewModel::setThemeMode,
                     onSelectFontScale = viewModel::setFontScale,
                     onSaveKey = viewModel::saveOptionalApiKey,
@@ -324,6 +327,10 @@ fun FalHafezApp(
                     onPauseBatchDownload = viewModel::pauseBatchAudioDownload,
                     onCancelBatchDownload = viewModel::cancelBatchAudioDownload,
                     onClearOfflineAudioCache = viewModel::clearAllOfflineAudioCache,
+                    onToggleBackupIncludeAudio = viewModel::setBackupIncludeAudio,
+                    onToggleBackupIncludeSettings = viewModel::setBackupIncludeSettings,
+                    onBackupAppToFolder = viewModel::backupAppToFolder,
+                    onRestoreAppFromFolder = viewModel::restoreAppFromFolder,
                     onDismiss = viewModel::dismissSettingsDialog,
                 )
             }
