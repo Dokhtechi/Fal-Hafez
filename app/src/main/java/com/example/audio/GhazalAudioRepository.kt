@@ -25,6 +25,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -169,8 +170,14 @@ class GhazalAudioRepository(
 
     fun hasSufficientFreeStorage(minRequiredBytes: Long = MIN_FREE_STORAGE_BYTES): Boolean {
         val dir = offlineDir()
-        val probe = if (dir.exists()) dir else context.filesDir
-        val usable = runCatching { probe.usableSpace }.getOrDefault(0L)
+        var probe: File? = if (dir.exists()) dir else context.filesDir
+        if (probe != null && !probe.exists()) {
+            runCatching { probe.mkdirs() }
+        }
+        while (probe != null && !probe.exists()) {
+            probe = probe.parentFile
+        }
+        val usable = runCatching { probe?.usableSpace ?: 0L }.getOrDefault(0L)
         return usable >= minRequiredBytes
     }
 
@@ -493,28 +500,30 @@ class GhazalAudioRepository(
         localFile: File,
         mimeType: String,
         existing: TreeChildEntry?,
-    ): TreeChildEntry? = runCatching {
-        if (existing != null) {
-            runCatching { DocumentsContract.deleteDocument(resolver, existing.uri) }
-        }
-        val createdUri = DocumentsContract.createDocument(resolver, parentDocUri, mimeType, localFile.name)
-            ?: return null
-        resolver.openOutputStream(createdUri, "w")?.use { output ->
-            localFile.inputStream().use { input ->
-                input.copyTo(output, bufferSize = 16 * 1024)
+    ): TreeChildEntry? {
+        return runCatching {
+            if (existing != null) {
+                runCatching { DocumentsContract.deleteDocument(resolver, existing.uri) }
             }
-            output.flush()
-        } ?: return null
-        val createdId = DocumentsContract.getDocumentId(createdUri)
-        TreeChildEntry(
-            documentId = createdId,
-            displayName = localFile.name,
-            sizeBytes = localFile.length(),
-            uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, createdId),
-        )
-    }.onFailure { err ->
-        Log.w(TAG, "Failed exporting ${localFile.name} to SAF tree", err)
-    }.getOrNull()
+            val createdUri = DocumentsContract.createDocument(resolver, parentDocUri, mimeType, localFile.name)
+                ?: return@runCatching null
+            resolver.openOutputStream(createdUri, "w")?.use { output ->
+                localFile.inputStream().use { input ->
+                    input.copyTo(output, bufferSize = 16 * 1024)
+                }
+                output.flush()
+            } ?: return@runCatching null
+            val createdId = DocumentsContract.getDocumentId(createdUri)
+            TreeChildEntry(
+                documentId = createdId,
+                displayName = localFile.name,
+                sizeBytes = localFile.length(),
+                uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, createdId),
+            )
+        }.onFailure { err ->
+            Log.w(TAG, "Failed exporting ${localFile.name} to SAF tree", err)
+        }.getOrNull()
+    }
 
     private fun extractGhazalNumberFromAudioName(name: String): Int? {
         val match = Regex("""^ghazal_(\d+)\.mp3$""", RegexOption.IGNORE_CASE).matchEntire(name.trim()) ?: return null
@@ -1316,7 +1325,7 @@ class GhazalAudioRepository(
             val safeSeconds = (milliseconds.coerceAtLeast(0L) / 1000L).toInt()
             val minutes = safeSeconds / 60
             val seconds = safeSeconds % 60
-            val formatted = "%02d:%02d".format(minutes, seconds)
+            val formatted = String.format(Locale.US, "%02d:%02d", minutes, seconds)
             return PersianNumbers.toPersian(formatted)
         }
 
@@ -1327,7 +1336,7 @@ class GhazalAudioRepository(
                 "${PersianNumbers.toPersian(kb.toInt().coerceAtLeast(1))} کیلوبایت"
             } else {
                 val mb = kb / 1024.0
-                val formatted = "%.1f".format(mb).replace('.', '٫')
+                val formatted = String.format(Locale.US, "%.1f", mb).replace('.', '٫')
                 "${PersianNumbers.toPersian(formatted)} مگابایت"
             }
         }
