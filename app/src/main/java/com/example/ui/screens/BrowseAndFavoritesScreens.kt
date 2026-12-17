@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.Ghazal
 import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.LazyScrollToTopButton
 import com.example.ui.components.pressBounceScale
 import com.example.ui.theme.AmiriPoemFontFamily
 import com.example.ui.theme.FalTheme
@@ -92,6 +94,7 @@ fun BrowseGhazalsScreen(
 
     val isFiltered = searchQuery.isNotBlank() || selectedMood != null
     val ext = FalTheme.extendedColors
+    val listState = rememberLazyListState()
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -277,20 +280,39 @@ fun BrowseGhazalsScreen(
                     },
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 30.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                 ) {
-                    items(ghazals, key = { it.id }) { ghazal ->
-                        GhazalListCard(
-                            ghazal = ghazal,
-                            isFavorite = favoriteIds.contains(ghazal.id),
-                            highlightQuery = searchQuery,
-                            onClick = { onSelectGhazal(ghazal) },
-                            onToggleFavorite = { onToggleFavorite(ghazal.id) },
-                        )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("browse_ghazals_list"),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(ghazals, key = { it.id }) { ghazal ->
+                            GhazalListCard(
+                                ghazal = ghazal,
+                                isFavorite = favoriteIds.contains(ghazal.id),
+                                highlightQuery = searchQuery,
+                                onClick = { onSelectGhazal(ghazal) },
+                                onToggleFavorite = { onToggleFavorite(ghazal.id) },
+                            )
+                        }
                     }
+
+                    LazyScrollToTopButton(
+                        listState = listState,
+                        minItemIndex = 3,
+                        enabled = ghazals.isNotEmpty(),
+                        testTag = "browse_scroll_to_top_fab",
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp),
+                    )
                 }
             }
         }
@@ -308,6 +330,7 @@ fun FavoritesScreen(
 ) {
     BackHandler(onBack = onBackToFal)
     val ext = FalTheme.extendedColors
+    val listState = rememberLazyListState()
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -402,19 +425,36 @@ fun FavoritesScreen(
                     onAction = onBackToFal,
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 30.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                 ) {
-                    items(favoriteGhazals, key = { it.id }) { ghazal ->
-                        GhazalListCard(
-                            ghazal = ghazal,
-                            isFavorite = true,
-                            onClick = { onSelectGhazal(ghazal) },
-                            onToggleFavorite = { onToggleFavorite(ghazal.id) },
-                        )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(favoriteGhazals, key = { it.id }) { ghazal ->
+                            GhazalListCard(
+                                ghazal = ghazal,
+                                isFavorite = true,
+                                onClick = { onSelectGhazal(ghazal) },
+                                onToggleFavorite = { onToggleFavorite(ghazal.id) },
+                            )
+                        }
                     }
+
+                    LazyScrollToTopButton(
+                        listState = listState,
+                        minItemIndex = 3,
+                        enabled = favoriteGhazals.isNotEmpty(),
+                        testTag = "favorites_scroll_to_top_fab",
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp),
+                    )
                 }
             }
         }

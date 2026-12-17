@@ -109,6 +109,7 @@ import com.example.model.Ghazal
 import com.example.model.IntentionTopic
 import com.example.ui.components.GhazalAudioPlayerCard
 import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.LazyScrollToTopButton
 import com.example.ui.components.PersianOrnamentalDivider
 import com.example.ui.components.StructuredInterpretationCard
 import com.example.ui.components.pressBounceScale
@@ -156,18 +157,25 @@ fun FalReadingScreen(
         }
     }
 
+    val scrollThresholdOffsetPx = with(LocalDensity.current) { 72.dp.roundToPx() }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        LazyColumn(
-            state = listState,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 720.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("fal_reading_list"),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 84.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
             // 1. Clean Hero Banner
             item(key = "hero_header") {
                 HafezHeroBanner(
@@ -502,6 +510,18 @@ fun FalReadingScreen(
                     }
                 }
             }
+            }
+
+            LazyScrollToTopButton(
+                listState = listState,
+                minItemIndex = 2,
+                fallbackAtPrevIndexOffsetPx = scrollThresholdOffsetPx,
+                enabled = state.currentGhazal != null,
+                testTag = "fal_scroll_to_top_fab",
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+            )
         }
     }
 }

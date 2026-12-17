@@ -279,4 +279,62 @@ class ExampleUnitTest {
         assertTrue(restoringManifestOnly.isInProgress)
         assertNull(restoringManifestOnly.progressFraction)
     }
+
+    @Test
+    fun scrollToTopThresholdLogicHandlesTopShortAndScrolledStates() {
+        // At very top or on non-scrollable short lists: never show
+        assertFalse(
+            com.example.ui.components.shouldShowScrollToTop(
+                firstVisibleItemIndex = 0,
+                firstVisibleItemScrollOffset = 0,
+                canScrollBackward = false,
+                minItemIndex = 2,
+                fallbackAtPrevIndexOffsetPx = 150,
+            ),
+        )
+        assertFalse(
+            com.example.ui.components.shouldShowScrollToTop(
+                firstVisibleItemIndex = 1,
+                firstVisibleItemScrollOffset = 80,
+                canScrollBackward = true,
+                minItemIndex = 2,
+                fallbackAtPrevIndexOffsetPx = 150,
+            ),
+        )
+        // Crossed fallback offset on previous item -> show
+        assertTrue(
+            com.example.ui.components.shouldShowScrollToTop(
+                firstVisibleItemIndex = 1,
+                firstVisibleItemScrollOffset = 150,
+                canScrollBackward = true,
+                minItemIndex = 2,
+                fallbackAtPrevIndexOffsetPx = 150,
+            ),
+        )
+        // Crossed minItemIndex -> show
+        assertTrue(
+            com.example.ui.components.shouldShowScrollToTop(
+                firstVisibleItemIndex = 2,
+                firstVisibleItemScrollOffset = 0,
+                canScrollBackward = true,
+                minItemIndex = 2,
+                fallbackAtPrevIndexOffsetPx = 150,
+            ),
+        )
+        // ScrollState helper
+        assertFalse(
+            com.example.ui.components.shouldShowScrollToTopForOffset(
+                scrollValuePx = 0,
+                canScrollBackward = false,
+                minScrollOffsetPx = 300,
+            ),
+        )
+        assertTrue(
+            com.example.ui.components.shouldShowScrollToTopForOffset(
+                scrollValuePx = 320,
+                canScrollBackward = true,
+                minScrollOffsetPx = 300,
+            ),
+        )
+    }
 }
