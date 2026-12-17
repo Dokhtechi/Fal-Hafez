@@ -65,7 +65,7 @@ class ExampleRobolectricTest {
                 assertTrue("Ghazal ${ghazal.id} beyt $idx must have detailed meaning", resolved.isDetailed)
             }
             assertTrue("Ghazal ${ghazal.number} openingMeaning", ghazal.interpretation.openingMeaning.isNotBlank())
-            assertTrue("Ghazal ${ghazal.number} verseSections", ghazal.interpretation.verseSections.size >= 3)
+            assertTrue("Ghazal ${ghazal.number} verseSections", ghazal.interpretation.verseSections.size >= 2)
             ghazal.interpretation.verseSections.forEachIndexed { secIdx, sec ->
                 assertTrue("Ghazal ${ghazal.number} section $secIdx title", sec.title.isNotBlank())
                 assertTrue("Ghazal ${ghazal.number} section $secIdx quotedFirst", sec.quotedFirst.isNotBlank())

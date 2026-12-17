@@ -159,7 +159,7 @@ jobs:
       - name: Print Failed Test Details
         if: failure()
         run: |
-          python3 -c '
+          python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
           files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
           if not files:
@@ -167,13 +167,15 @@ jobs:
           for path in files:
               root = ET.parse(path).getroot()
               for tc in root.findall("testcase"):
+                  cls = tc.attrib.get("classname", "")
+                  name = tc.attrib.get("name", "")
                   for tag in ("failure", "error"):
                       elem = tc.find(tag)
                       if elem is not None:
-                          print(f"=== {tag.upper()}: {tc.attrib.get(\"classname\")}.{tc.attrib.get(\"name\")} ===")
+                          print(f"=== {tag.upper()}: {cls}.{name} ===")
                           print(elem.attrib.get("message", ""))
                           print((elem.text or "")[:2500])
-          '
+          PY
 
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"

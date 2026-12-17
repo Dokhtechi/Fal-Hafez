@@ -98,9 +98,9 @@ class ScrollToTopUiTest {
         composeTestRule.onNodeWithTag("draw_random_fal_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("fal_scroll_to_top_fab").assertDoesNotExist()
 
-        // 5. Scroll down a second time -> FAB re-appears cleanly
+        // 5. Scroll down a second time past the poem to the interpretation section -> FAB re-appears cleanly
         composeTestRule.onNodeWithTag("fal_reading_list")
-            .performScrollToNode(hasTestTag("interpretation_card"))
+            .performScrollToIndex(4)
         waitUntilTagCount("fal_scroll_to_top_fab", expectedCount = 1)
         composeTestRule.onNodeWithTag("fal_scroll_to_top_fab").assertIsDisplayed()
     }
