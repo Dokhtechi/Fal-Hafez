@@ -69,9 +69,16 @@ android {
       isReturnDefaultValues = true
       all { test ->
         test.maxHeapSize = "2048m"
-        test.jvmArgs("-XX:+EnableDynamicAgentLoading", "-Dfile.encoding=UTF-8")
+        test.jvmArgs(
+          "-XX:+EnableDynamicAgentLoading",
+          "-Dfile.encoding=UTF-8",
+          "--add-opens=java.base/java.lang=ALL-UNNAMED",
+          "--add-opens=java.base/java.util=ALL-UNNAMED",
+          "--add-opens=java.base/java.io=ALL-UNNAMED",
+          "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+        )
         test.testLogging {
-          events("failed", "skipped")
+          events("failed", "skipped", "standardError")
           exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
           showExceptions = true
           showCauses = true

@@ -1,13 +1,14 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.HafezLocalRepository
@@ -26,14 +27,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
 class ScrollToTopUiTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private fun loadDivan(): List<Ghazal> = runBlocking {
+    private fun loadDivan(): List<Ghazal> = cachedDivan ?: runBlocking {
         HafezLocalRepository(ApplicationProvider.getApplicationContext()).getAllGhazals()
+    }.also { cachedDivan = it }
+
+    private fun waitUntilTagCount(tag: String, expectedCount: Int, timeoutMillis: Long = 5_000L) {
+        composeTestRule.waitUntil(timeoutMillis = timeoutMillis) {
+            composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().size == expectedCount
+        }
     }
 
     @Test
@@ -77,7 +84,7 @@ class ScrollToTopUiTest {
         // 2. Scroll down to bottom repeat actions on the long reading page
         composeTestRule.onNodeWithTag("fal_reading_list")
             .performScrollToNode(hasTestTag("draw_random_fal_bottom_button"))
-        composeTestRule.waitForIdle()
+        waitUntilTagCount("fal_scroll_to_top_fab", expectedCount = 1)
 
         // 3. FAB must now appear with proper accessibility contentDescription
         composeTestRule.onNodeWithTag("fal_scroll_to_top_fab").assertIsDisplayed()
@@ -85,6 +92,7 @@ class ScrollToTopUiTest {
 
         // 4. Tap FAB -> smoothly returns to top and hides FAB again
         composeTestRule.onNodeWithTag("fal_scroll_to_top_fab").performClick()
+        waitUntilTagCount("fal_scroll_to_top_fab", expectedCount = 0)
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("draw_random_fal_button").assertIsDisplayed()
@@ -93,7 +101,7 @@ class ScrollToTopUiTest {
         // 5. Scroll down a second time -> FAB re-appears cleanly
         composeTestRule.onNodeWithTag("fal_reading_list")
             .performScrollToNode(hasTestTag("interpretation_card"))
-        composeTestRule.waitForIdle()
+        waitUntilTagCount("fal_scroll_to_top_fab", expectedCount = 1)
         composeTestRule.onNodeWithTag("fal_scroll_to_top_fab").assertIsDisplayed()
     }
 
@@ -127,10 +135,11 @@ class ScrollToTopUiTest {
         // Scroll down past item index 12
         composeTestRule.onNodeWithTag("browse_ghazals_list")
             .performScrollToIndex(12)
-        composeTestRule.waitForIdle()
+        waitUntilTagCount("browse_scroll_to_top_fab", expectedCount = 1)
 
         composeTestRule.onNodeWithTag("browse_scroll_to_top_fab").assertIsDisplayed()
         composeTestRule.onNodeWithTag("browse_scroll_to_top_fab").performClick()
+        waitUntilTagCount("browse_scroll_to_top_fab", expectedCount = 0)
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("browse_scroll_to_top_fab").assertDoesNotExist()
@@ -157,5 +166,10 @@ class ScrollToTopUiTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(twoFavorites.first().title).assertIsDisplayed()
         composeTestRule.onNodeWithTag("favorites_scroll_to_top_fab").assertDoesNotExist()
+    }
+
+    companion object {
+        @Volatile
+        private var cachedDivan: List<Ghazal>? = null
     }
 }
