@@ -3,36 +3,38 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ============================================================================
-// Modern Light Palette — Luminous Silk, Royal Indigo, Warm Amber & Turquoise
+// Vibrant Joyful Light Palette — Persian Turquoise, Sunset Coral, Spring Rose & Sunlit Ivory
 // ============================================================================
-val RoyalIndigo = Color(0xFF4338CA)
-val RoyalIndigoVibrant = Color(0xFF5B4DF5)
-val ElectricViolet = Color(0xFF7C3AED)
-val RoyalIndigoContainer = Color(0xFFE6E8FF)
-val OnRoyalIndigoContainer = Color(0xFF1A1464)
+val RoyalIndigo = Color(0xFF0099A8)
+val RoyalIndigoVibrant = Color(0xFF00B8A9)
+val ElectricViolet = Color(0xFF0284C7)
+val RoyalIndigoContainer = Color(0xFFCCF5F0)
+val OnRoyalIndigoContainer = Color(0xFF004B54)
 
-val WarmAmber = Color(0xFFD97706)
-val WarmAmberGlow = Color(0xFFF59E0B)
-val WarmAmberContainer = Color(0xFFFEF0D1)
-val OnWarmAmberContainer = Color(0xFF4A2500)
+val WarmAmber = Color(0xFFFF6B35)
+val WarmAmberGlow = Color(0xFFFF9F1C)
+val WarmAmberContainer = Color(0xFFFFE4D1)
+val OnWarmAmberContainer = Color(0xFF8C2D04)
 
-val PersianTeal = Color(0xFF0D9488)
-val PersianTealContainer = Color(0xFFCCFBF1)
-val OnPersianTealContainer = Color(0xFF043632)
+val PersianTeal = Color(0xFFE91E7A)
+val PersianTealContainer = Color(0xFFFFE0EF)
+val OnPersianTealContainer = Color(0xFF7A0D42)
 
-val RubyRose = Color(0xFFE11D48)
-val RubyRoseContainer = Color(0xFFFFE4EA)
-val OnRubyRoseContainer = Color(0xFF4C0519)
+val RubyRose = Color(0xFFF43F5E)
+val RubyRoseContainer = Color(0xFFFFE2E8)
+val OnRubyRoseContainer = Color(0xFF881337)
 
-val SilkBackground = Color(0xFFF4F6FC)
+val SilkBackground = Color(0xFFFFFFFF)
 val PureSurface = Color(0xFFFFFFFF)
-val SoftIndigoSurface = Color(0xFFEEF1FA)
-val SoftIndigoSurfaceHigh = Color(0xFFE4E9F7)
+val SoftIndigoSurface = Color(0xFFFFF6EC)
+val SoftIndigoSurfaceHigh = Color(0xFFE6FAF7)
 
-val MidnightInk = Color(0xFF11162B)
-val MutedIndigoInk = Color(0xFF525B7A)
-val SilkOutline = Color(0xFFCFD6EB)
-val SilkOutlineVariant = Color(0xFFE3E8F6)
+val MidnightInk = Color(0xFF050A14)
+val MutedIndigoInk = Color(0xFF1A2B42)
+val NavyHeadingLight = Color(0xFF0A1D56)
+val NavyHeadingDark = Color(0xFF9EC5FF)
+val SilkOutline = Color(0xFF5CCDC3)
+val SilkOutlineVariant = Color(0xFFA8E6DF)
 
 // ============================================================================
 // Modern Dark Palette — Deep Obsidian Indigo, Glowing Periwinkle, Amber & Teal

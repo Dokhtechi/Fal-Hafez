@@ -42,6 +42,7 @@ class GhazalAudioController(
     private val repository: GhazalAudioRepository,
     private val scope: CoroutineScope,
     private val onOfflineCacheChanged: () -> Unit = {},
+    private val onRecitationPlaybackActiveChanged: (Boolean) -> Unit = {},
 ) {
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
@@ -170,6 +171,7 @@ class GhazalAudioController(
             RecitationPlaybackStatus.PAUSED -> {
                 val mp = recitationPlayer
                 if (mp != null && preparedGhazalKey == ghazalKey(targetGhazal)) {
+                    onRecitationPlaybackActiveChanged(true)
                     requestAudioFocus()
                     applyCurrentVolume()
                     runCatching { mp.start() }.onSuccess {
@@ -181,6 +183,7 @@ class GhazalAudioController(
                         }
                         startProgressPolling()
                     }.onFailure {
+                        onRecitationPlaybackActiveChanged(false)
                         resolveDownloadAndOptionallyPlay(targetGhazal, autoPlay = true)
                     }
                 } else {
@@ -484,6 +487,7 @@ class GhazalAudioController(
             }
             releaseRecitationPlayerOnly()
             preparedGhazalKey = ""
+            onRecitationPlaybackActiveChanged(false)
         }
 
         val setupResult = withContext(Dispatchers.IO) {
@@ -536,6 +540,7 @@ class GhazalAudioController(
 
             is PrepareOutcome.Ready -> {
                 preparedGhazalKey = ghazalKey(ghazal)
+                onRecitationPlaybackActiveChanged(true)
                 requestAudioFocus()
                 applyCurrentVolume()
                 runCatching { player.start() }.onSuccess {
@@ -553,6 +558,7 @@ class GhazalAudioController(
                     startProgressPolling()
                 }.onFailure { err ->
                     Log.e(TAG, "MediaPlayer start failed", err)
+                    onRecitationPlaybackActiveChanged(false)
                     failSession(sessionId, "امکان شروع پخش صوت این غزل فراهم نشد.")
                 }
             }
@@ -605,6 +611,7 @@ class GhazalAudioController(
                 it.copy(playbackStatus = RecitationPlaybackStatus.PAUSED)
             }
         }
+        onRecitationPlaybackActiveChanged(false)
     }
 
     private fun stopRecitationInternal() {
@@ -615,6 +622,7 @@ class GhazalAudioController(
         progressJob = null
         releaseRecitationPlayerOnly()
         preparedGhazalKey = ""
+        onRecitationPlaybackActiveChanged(false)
     }
 
     private fun startProgressPolling() {

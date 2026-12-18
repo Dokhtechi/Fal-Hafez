@@ -4,6 +4,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.BackgroundMusicController
+import com.example.audio.BackgroundMusicUiState
 import com.example.audio.BatchDownloadUiState
 import com.example.audio.GhazalAudioController
 import com.example.audio.GhazalAudioRepository
@@ -28,6 +30,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+const val LARGE_FONT_SCALE = 1.20f
 
 enum class AppTab {
     FAL,
@@ -80,8 +84,9 @@ data class FalHafezUiState(
     val searchQuery: String = "",
     val activeHighlightQuery: String = "",
     val selectedMoodFilter: String? = null,
-    val fontScaleMultiplier: Float = 1.0f,
+    val fontScaleMultiplier: Float = LARGE_FONT_SCALE,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val isBackgroundMusicEnabled: Boolean = true,
     val optionalApiKey: String = "",
     val isOnline: Boolean = false,
     val customIntentionInput: String = "",
@@ -123,11 +128,15 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
         context = application.applicationContext,
         networkChecker = networkChecker,
     )
+    private val backgroundMusicController = BackgroundMusicController(
+        context = application.applicationContext,
+    )
     private val audioController = GhazalAudioController(
         context = application.applicationContext,
         repository = audioRepository,
         scope = viewModelScope,
         onOfflineCacheChanged = ::onSingleAudioCacheChanged,
+        onRecitationPlaybackActiveChanged = backgroundMusicController::setRecitationActive,
     )
     private val batchDownloader = GhazalBatchDownloader(
         repository = audioRepository,
@@ -140,6 +149,7 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<FalHafezUiState> = _uiState.asStateFlow()
 
     val audioState: StateFlow<GhazalAudioUiState> = audioController.audioState
+    val backgroundMusicState: StateFlow<BackgroundMusicUiState> = backgroundMusicController.state
     val batchDownloadState: StateFlow<BatchDownloadUiState> = batchDownloader.state
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -153,6 +163,10 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
     private fun observeLocalPreferences() {
         viewModelScope.launch {
             prefsRepository.preferencesFlow.collect { prefs ->
+                backgroundMusicController.setUserEnabled(
+                    enabled = prefs.isBackgroundMusicEnabled,
+                    clearRecitationSuppression = false,
+                )
                 _uiState.update { state ->
                     val mergedHistory = if (state.recentDrawnIds.isEmpty()) {
                         prefs.recentDrawnIds
@@ -164,6 +178,7 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
                         optionalApiKey = prefs.optionalGeminiApiKey,
                         fontScaleMultiplier = prefs.fontScaleMultiplier,
                         themeMode = prefs.themeMode,
+                        isBackgroundMusicEnabled = prefs.isBackgroundMusicEnabled,
                         recentDrawnIds = mergedHistory,
                         isOnline = networkChecker.isOnline(),
                     )
@@ -175,24 +190,15 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
     private fun loadOfflineDivan() {
         viewModelScope.launch {
             val ghazals = localRepository.getAllGhazals()
-            val currentHistory = _uiState.value.recentDrawnIds
-            val initial = localRepository.pickRandomGhazal(
-                allGhazals = ghazals,
-                recentIds = currentHistory,
-            )
-            val updatedHistory = appendRecentHistory(currentHistory, initial.id, ghazals.size)
             _uiState.update { state ->
                 state.copy(
                     isLoadingDivan = false,
                     allGhazals = ghazals,
-                    currentGhazal = state.currentGhazal ?: initial,
-                    recentDrawnIds = updatedHistory,
                     isOnline = networkChecker.isOnline(),
                 )
             }
             audioController.syncToGhazal(_uiState.value.currentGhazal)
             batchDownloader.refreshStats(ghazals.size)
-            prefsRepository.recordDrawnGhazal(initial.id, maxRecentHistorySize(ghazals.size))
         }
     }
 
@@ -205,6 +211,7 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
 
     fun drawNewRandomFal() {
         val currentState = _uiState.value
+        if (currentState.allGhazals.isEmpty()) return
         val activeHistory = buildList {
             addAll(currentState.recentDrawnIds)
             currentState.currentGhazal?.id?.let { currentId ->
@@ -226,6 +233,7 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
                 selectedIntention = null,
                 selectedIntentionNote = null,
                 aiUiState = OptionalAiUiState.Idle,
+                fontScaleMultiplier = LARGE_FONT_SCALE,
                 falDrawCounter = state.falDrawCounter + 1,
                 expandedBeytIndices = emptySet(),
                 isOnline = networkChecker.isOnline(),
@@ -234,6 +242,24 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
         audioController.syncToGhazal(next)
         viewModelScope.launch {
             prefsRepository.recordDrawnGhazal(next.id, maxWindow)
+            prefsRepository.setFontScale(LARGE_FONT_SCALE)
+        }
+    }
+
+    fun resetToIntentionState() {
+        audioController.stopAllAudio(null)
+        backgroundMusicController.onEnteredIntentionScreen()
+        _uiState.update { state ->
+            state.copy(
+                activeTab = AppTab.FAL,
+                currentGhazal = null,
+                activeHighlightQuery = "",
+                selectedIntention = null,
+                selectedIntentionNote = null,
+                aiUiState = OptionalAiUiState.Idle,
+                expandedBeytIndices = emptySet(),
+                isOnline = networkChecker.isOnline(),
+            )
         }
     }
 
@@ -250,6 +276,7 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
                 selectedIntention = null,
                 selectedIntentionNote = null,
                 aiUiState = OptionalAiUiState.Idle,
+                fontScaleMultiplier = LARGE_FONT_SCALE,
                 falDrawCounter = state.falDrawCounter + 1,
                 expandedBeytIndices = emptySet(),
                 isOnline = networkChecker.isOnline(),
@@ -258,6 +285,7 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
         audioController.syncToGhazal(ghazal)
         viewModelScope.launch {
             prefsRepository.recordDrawnGhazal(ghazal.id, maxWindow)
+            prefsRepository.setFontScale(LARGE_FONT_SCALE)
         }
     }
 
@@ -464,6 +492,13 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+    }
+
+    fun buildCopyablePoemOnlyText(): String {
+        val ghazal = _uiState.value.currentGhazal ?: return ""
+        return ghazal.beyts.joinToString("\n") { beyt ->
+            "${beyt.first.trim()}  /  ${beyt.second.trim()}"
+        }.trim()
     }
 
     fun buildShareableFullText(): String {
@@ -942,14 +977,42 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
         audioController.seekTo(positionMs)
     }
 
+    fun toggleBackgroundMusic() {
+        val currentlyActive = backgroundMusicState.value.isActiveForUi
+        setBackgroundMusicEnabled(!currentlyActive, showSnackbar = true)
+    }
+
+    fun setBackgroundMusicEnabled(enabled: Boolean, showSnackbar: Boolean = false) {
+        backgroundMusicController.setUserEnabled(enabled = enabled, clearRecitationSuppression = true)
+        _uiState.update { it.copy(isBackgroundMusicEnabled = enabled) }
+        if (showSnackbar) {
+            _snackbarEvents.tryEmit(
+                if (enabled) "موسیقی سنتی پس‌زمینه فعال شد." else "موسیقی سنتی پس‌زمینه بی‌صدا شد.",
+            )
+        }
+        viewModelScope.launch {
+            prefsRepository.setBackgroundMusicEnabled(enabled)
+        }
+    }
+
+    fun onAppForegrounded() {
+        backgroundMusicController.setAppInForeground(true)
+    }
+
     fun onAppBackgrounded() {
         audioController.pauseForBackground()
+        backgroundMusicController.setAppInForeground(false)
     }
 
     override fun onCleared() {
         batchDownloader.cancel()
         audioController.release()
+        backgroundMusicController.release()
         super.onCleared()
+    }
+
+    fun notifyPoemOnlyCopied() {
+        _snackbarEvents.tryEmit("متن شعر غزل در حافظه کپی شد.")
     }
 
     fun notifyCopied() {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -50,10 +51,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,7 +69,10 @@ import com.example.model.IntentionTopic
 import com.example.model.VerseInterpretationSection
 import com.example.ui.theme.AmiriPoemFontFamily
 import com.example.ui.theme.FalTheme
+import com.example.ui.theme.NavyHeadingDark
+import com.example.ui.theme.NavyHeadingLight
 import com.example.util.PersianNumbers
+import com.example.util.SingleLineHemistich
 import com.example.util.rememberHighlightedPersianText
 
 @Composable
@@ -243,8 +251,9 @@ fun StructuredInterpretationCard(
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontSize = (14.8f * fontScale).sp,
                                 lineHeight = (27f * fontScale).sp,
+                                fontWeight = FontWeight.Bold,
                             ),
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                            color = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -412,12 +421,19 @@ private fun NumberedVerseSectionBlock(
     highlightQuery: String = "",
 ) {
     val extended = FalTheme.extendedColors
+    val textMeasurer = rememberTextMeasurer()
+    val headingNavyColor = if (extended.isDark) NavyHeadingDark else NavyHeadingLight
+    val badgeGradient = if (extended.isDark) {
+        listOf(extended.ctaGradientStart, extended.ctaGradientEnd)
+    } else {
+        listOf(Color(0xFF0A1D56), Color(0xFF1D4ED8))
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Numbered heading with gradient pill badge
+        // Numbered heading in bold italic Navy Blue (سرمه‌ای)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -426,17 +442,13 @@ private fun NumberedVerseSectionBlock(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(extended.ctaGradientStart, extended.ctaGradientEnd),
-                        ),
-                    ),
+                    .background(Brush.linearGradient(badgeGradient)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = PersianNumbers.toPersian(section.number),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = extended.onCtaGradient,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = Color.White,
                 )
             }
             Text(
@@ -445,80 +457,143 @@ private fun NumberedVerseSectionBlock(
                     query = highlightQuery,
                 ),
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = (15.8f * fontScale).sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = (16f * fontScale).sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontStyle = FontStyle.Italic,
                 ),
-                color = MaterialTheme.colorScheme.onBackground,
+                color = headingNavyColor,
                 modifier = Modifier.weight(1f),
             )
         }
 
-        // Quoted verse block with subtle vertical accent stripe (frameless, supports single or multiple beyts)
+        // Quoted verse block — strictly single-line per hemistich with compact word spacing
         val quotedList = section.allQuotedBeyts
         if (quotedList.isNotEmpty()) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
                     .padding(vertical = 2.dp),
             ) {
-                Box(
+                val availableWidthPx = with(LocalDensity.current) {
+                    (maxWidth - 13.dp).coerceAtLeast(1.dp).toPx()
+                }.toInt().coerceAtLeast(1)
+                val targetQuoteSp = (17.5f * fontScale).coerceIn(13f, 23.5f)
+                val preferredSpaceRatio = if (fontScale >= 1.15f) 0.56f else 0.66f
+
+                Row(
                     modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.secondary,
-                                    MaterialTheme.colorScheme.tertiary,
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        MaterialTheme.colorScheme.secondary,
+                                        MaterialTheme.colorScheme.tertiary,
+                                    ),
                                 ),
                             ),
-                        ),
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    quotedList.forEachIndexed { qIdx, qb ->
-                        val firstDisplay = if (qIdx == 0) "«${qb.first}" else qb.first
-                        val secondDisplay = if (qIdx == quotedList.lastIndex) "${qb.second}»" else qb.second
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (qb.first.isNotBlank()) {
-                                Text(
-                                    text = rememberHighlightedPersianText(firstDisplay, highlightQuery),
-                                    fontFamily = AmiriPoemFontFamily,
-                                    fontSize = (17f * fontScale).sp,
-                                    lineHeight = (30f * fontScale).sp,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 10.dp, top = 2.dp, bottom = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        quotedList.forEachIndexed { qIdx, qb ->
+                            val firstDisplay = if (qIdx == 0) "«${qb.first}" else qb.first
+                            val secondDisplay = if (qIdx == quotedList.lastIndex) "${qb.second}»" else qb.second
+
+                            val firstHighlighted = rememberHighlightedPersianText(firstDisplay, highlightQuery)
+                            val secondHighlighted = rememberHighlightedPersianText(secondDisplay, highlightQuery)
+
+                            val fit1 = remember(firstDisplay, targetQuoteSp, preferredSpaceRatio, availableWidthPx) {
+                                SingleLineHemistich.fitSingleLine(
+                                    text = firstDisplay,
+                                    startFontSp = targetQuoteSp,
+                                    minFontSp = 9.5f,
+                                    preferredSpaceRatio = preferredSpaceRatio,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    textAlign = TextAlign.Start,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    availableWidthPx = availableWidthPx,
+                                    textMeasurer = textMeasurer,
                                 )
                             }
-                            if (qb.second.isNotBlank()) {
-                                Text(
-                                    text = rememberHighlightedPersianText(secondDisplay, highlightQuery),
-                                    fontFamily = AmiriPoemFontFamily,
-                                    fontSize = (17f * fontScale).sp,
-                                    lineHeight = (30f * fontScale).sp,
+                            val fit2 = remember(secondDisplay, targetQuoteSp, preferredSpaceRatio, availableWidthPx) {
+                                SingleLineHemistich.fitSingleLine(
+                                    text = secondDisplay,
+                                    startFontSp = targetQuoteSp,
+                                    minFontSp = 9.5f,
+                                    preferredSpaceRatio = preferredSpaceRatio,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f),
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    availableWidthPx = availableWidthPx,
+                                    textMeasurer = textMeasurer,
                                 )
                             }
-                        }
-                        if (qIdx < quotedList.lastIndex) {
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                            )
+                            val quoteFontSp = minOf(fit1.fontSizeSp, fit2.fontSizeSp)
+                            val quoteSpaceRatio = minOf(fit1.spaceRatio, fit2.spaceRatio)
+                            val quoteLineHeight = (quoteFontSp * 1.68f).sp
+
+                            val compactFirst = remember(firstHighlighted, quoteFontSp, quoteSpaceRatio) {
+                                SingleLineHemistich.applyCompactWordSpacing(
+                                    annotated = firstHighlighted,
+                                    fontSizeSp = quoteFontSp,
+                                    spaceRatio = quoteSpaceRatio,
+                                )
+                            }
+                            val compactSecond = remember(secondHighlighted, quoteFontSp, quoteSpaceRatio) {
+                                SingleLineHemistich.applyCompactWordSpacing(
+                                    annotated = secondHighlighted,
+                                    fontSizeSp = quoteFontSp,
+                                    spaceRatio = quoteSpaceRatio,
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (qb.first.isNotBlank()) {
+                                    Text(
+                                        text = compactFirst,
+                                        fontFamily = AmiriPoemFontFamily,
+                                        fontSize = quoteFontSp.sp,
+                                        lineHeight = quoteLineHeight,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        textAlign = TextAlign.Start,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                if (qb.second.isNotBlank()) {
+                                    Text(
+                                        text = compactSecond,
+                                        fontFamily = AmiriPoemFontFamily,
+                                        fontSize = quoteFontSp.sp,
+                                        lineHeight = quoteLineHeight,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        textAlign = TextAlign.End,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            if (qIdx < quotedList.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                )
+                            }
                         }
                     }
                 }
@@ -530,8 +605,9 @@ private fun NumberedVerseSectionBlock(
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontSize = (15f * fontScale).sp,
                 lineHeight = (28f * fontScale).sp,
+                fontWeight = FontWeight.Bold,
             ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onBackground,
         )
     }
 }

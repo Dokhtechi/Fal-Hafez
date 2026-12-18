@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -34,9 +35,10 @@ enum class AppThemeMode(val id: String) {
 data class UserLocalPreferences(
     val favoriteGhazalIds: Set<Int> = emptySet(),
     val optionalGeminiApiKey: String = "",
-    val fontScaleMultiplier: Float = 1.0f,
+    val fontScaleMultiplier: Float = 1.20f,
     val recentDrawnIds: List<Int> = emptyList(),
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val isBackgroundMusicEnabled: Boolean = true,
 )
 
 class UserPreferencesRepository(
@@ -48,6 +50,7 @@ class UserPreferencesRepository(
         val FONT_SCALE = floatPreferencesKey("reading_font_scale")
         val RECENT_DRAWN_IDS = stringPreferencesKey("recent_drawn_ghazal_ids")
         val THEME_MODE = stringPreferencesKey("app_theme_mode")
+        val BACKGROUND_MUSIC_ENABLED = booleanPreferencesKey("background_music_enabled")
     }
 
     val preferencesFlow: Flow<UserLocalPreferences> = context.falDataStore.data
@@ -70,9 +73,10 @@ class UserPreferencesRepository(
             UserLocalPreferences(
                 favoriteGhazalIds = favSet,
                 optionalGeminiApiKey = prefs[Keys.OPTIONAL_GEMINI_KEY].orEmpty().trim(),
-                fontScaleMultiplier = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.9f, 1.45f),
+                fontScaleMultiplier = (prefs[Keys.FONT_SCALE] ?: 1.20f).coerceIn(0.9f, 1.45f),
                 recentDrawnIds = recentList,
                 themeMode = AppThemeMode.fromId(prefs[Keys.THEME_MODE]),
+                isBackgroundMusicEnabled = prefs[Keys.BACKGROUND_MUSIC_ENABLED] ?: true,
             )
         }
 
@@ -130,6 +134,12 @@ class UserPreferencesRepository(
         }
     }
 
+    suspend fun setBackgroundMusicEnabled(enabled: Boolean) {
+        context.falDataStore.edit { prefs ->
+            prefs[Keys.BACKGROUND_MUSIC_ENABLED] = enabled
+        }
+    }
+
     suspend fun cycleFontScale(): Float {
         var nextScale = 1.0f
         context.falDataStore.edit { prefs ->
@@ -166,6 +176,7 @@ class UserPreferencesRepository(
             prefs[Keys.FAVORITE_IDS] = targetFavorites
             prefs[Keys.THEME_MODE] = restored.themeMode.id
             prefs[Keys.FONT_SCALE] = restored.fontScaleMultiplier.coerceIn(0.9f, 1.45f)
+            prefs[Keys.BACKGROUND_MUSIC_ENABLED] = restored.isBackgroundMusicEnabled
 
             val existingRecent = prefs[Keys.RECENT_DRAWN_IDS]
                 .orEmpty()
@@ -196,9 +207,10 @@ class UserPreferencesRepository(
         return UserLocalPreferences(
             favoriteGhazalIds = favSet,
             optionalGeminiApiKey = prefs[Keys.OPTIONAL_GEMINI_KEY].orEmpty().trim(),
-            fontScaleMultiplier = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.9f, 1.45f),
+            fontScaleMultiplier = (prefs[Keys.FONT_SCALE] ?: 1.20f).coerceIn(0.9f, 1.45f),
             recentDrawnIds = recentList,
             themeMode = AppThemeMode.fromId(prefs[Keys.THEME_MODE]),
+            isBackgroundMusicEnabled = prefs[Keys.BACKGROUND_MUSIC_ENABLED] ?: true,
         )
     }
 
@@ -217,6 +229,7 @@ class UserPreferencesRepository(
                 put("recentDrawnIds", org.json.JSONArray(prefs.recentDrawnIds))
                 put("themeMode", prefs.themeMode.id)
                 put("fontScaleMultiplier", prefs.fontScaleMultiplier.toDouble())
+                put("isBackgroundMusicEnabled", prefs.isBackgroundMusicEnabled)
                 if (prefs.optionalGeminiApiKey.isNotBlank()) {
                     put("optionalGeminiApiKey", prefs.optionalGeminiApiKey)
                 }
@@ -273,6 +286,7 @@ class UserPreferencesRepository(
                     fontScaleMultiplier = scale,
                     recentDrawnIds = recent,
                     themeMode = AppThemeMode.fromId(prefsObj.optString("themeMode", AppThemeMode.SYSTEM.id)),
+                    isBackgroundMusicEnabled = prefsObj.optBoolean("isBackgroundMusicEnabled", true),
                 ),
             )
         }.getOrNull()

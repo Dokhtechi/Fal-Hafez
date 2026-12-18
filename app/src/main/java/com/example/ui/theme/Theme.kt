@@ -39,22 +39,22 @@ data class FalExtendedColors(
 
 private val LightExtendedColors = FalExtendedColors(
     isDark = false,
-    ctaGradientStart = RoyalIndigo,
+    ctaGradientStart = RoyalIndigoVibrant,
     ctaGradientEnd = ElectricViolet,
     onCtaGradient = Color.White,
-    heroOverlayTop = Color(0xB818144A),
-    heroOverlayMid = Color(0x7A271C6E),
-    heroOverlayBottom = Color(0xEB0E2E3A),
+    heroOverlayTop = Color(0x9E062C43),
+    heroOverlayMid = Color(0x66006B76),
+    heroOverlayBottom = Color(0xE0092638),
     favoriteAccent = RubyRose,
     favoriteContainer = RubyRoseContainer,
     onFavoriteContainer = OnRubyRoseContainer,
-    ambientGlowPrimary = RoyalIndigoVibrant.copy(alpha = 0.08f),
-    ambientGlowSecondary = PersianTeal.copy(alpha = 0.07f),
-    cardGlassHighlight = Color.White.copy(alpha = 0.88f),
-    summaryTintStart = WarmAmberContainer.copy(alpha = 0.72f),
-    summaryTintEnd = Color(0xFFFFF8EB),
-    reflectionTintStart = PersianTealContainer.copy(alpha = 0.55f),
-    reflectionTintEnd = RoyalIndigoContainer.copy(alpha = 0.35f),
+    ambientGlowPrimary = Color.Transparent,
+    ambientGlowSecondary = Color.Transparent,
+    cardGlassHighlight = Color.White,
+    summaryTintStart = WarmAmberContainer.copy(alpha = 0.85f),
+    summaryTintEnd = Color(0xFFFFF8EC),
+    reflectionTintStart = PersianTealContainer.copy(alpha = 0.72f),
+    reflectionTintEnd = RoyalIndigoContainer.copy(alpha = 0.65f),
 )
 
 private val DarkExtendedColors = FalExtendedColors(

@@ -1,25 +1,33 @@
 package com.example
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.AppThemeMode
 import com.example.data.HafezLocalRepository
 import com.example.model.Ghazal
 import com.example.model.IntentionTopic
-import com.example.ui.screens.BrowseGhazalsScreen
+import com.example.ui.components.AppSettingsDialog
 import com.example.ui.screens.FalReadingScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.theme.FalHafezTheme
+import com.example.viewmodel.AppTab
 import com.example.viewmodel.FalHafezUiState
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,126 +45,106 @@ class ScrollToTopUiTest {
         HafezLocalRepository(ApplicationProvider.getApplicationContext()).getAllGhazals()
     }.also { cachedDivan = it }
 
-    private fun waitUntilTagCount(tag: String, expectedCount: Int, timeoutMillis: Long = 5_000L) {
-        composeTestRule.waitUntil(timeoutMillis = timeoutMillis) {
-            composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().size == expectedCount
-        }
-    }
-
     @Test
-    fun falReadingScreenScrollToTopAppearsAfterScrollingAndReturnsToTop() {
+    fun bottomBarScrollArrowsScrollToBottomAndBackToTopInBothOpenAndClosedStates() {
         val allGhazals = loadDivan()
         val ghazal261 = allGhazals.first { it.number == 261 }
+        var isBarExpanded by mutableStateOf(true)
 
         composeTestRule.setContent {
+            val listState = rememberLazyListState()
+            val scope = rememberCoroutineScope()
             FalHafezTheme(darkTheme = false) {
-                FalReadingScreen(
-                    state = FalHafezUiState(
-                        isLoadingDivan = false,
-                        allGhazals = allGhazals,
-                        currentGhazal = ghazal261,
-                        selectedIntention = IntentionTopic.SPIRITUAL,
-                        selectedIntentionNote = ghazal261.intentionNotes["spiritual"],
-                    ),
-                    onDrawNewFal = {},
-                    onOpenBrowse = {},
-                    onShareAll = {},
-                    onCopyAll = {},
-                    onToggleFavorite = {},
-                    onToggleBeytMeaning = {},
-                    onToggleAllBeytMeanings = {},
-                    onClearHighlight = {},
-                    onSelectIntention = {},
-                    onCycleFontSize = {},
-                    onOpenSettings = {},
-                    onCustomIntentionChange = {},
-                    onRequestFreshAi = {},
-                )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    FalReadingScreen(
+                        state = FalHafezUiState(
+                            isLoadingDivan = false,
+                            allGhazals = allGhazals,
+                            currentGhazal = ghazal261,
+                            selectedIntention = IntentionTopic.SPIRITUAL,
+                            selectedIntentionNote = ghazal261.intentionNotes["spiritual"],
+                        ),
+                        onDrawNewFal = {},
+                        onOpenBrowse = {},
+                        onShareAll = {},
+                        onCopyAll = {},
+                        onToggleFavorite = {},
+                        onToggleBeytMeaning = {},
+                        onToggleAllBeytMeanings = {},
+                        onClearHighlight = {},
+                        onSelectIntention = {},
+                        onCycleFontSize = {},
+                        onOpenSettings = {},
+                        onCustomIntentionChange = {},
+                        onRequestFreshAi = {},
+                        listState = listState,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FalBottomNavigationBar(
+                        activeTab = AppTab.FAL,
+                        favoritesCount = 0,
+                        showSettingsAction = true,
+                        isExpanded = isBarExpanded,
+                        onToggleExpanded = { isBarExpanded = !isBarExpanded },
+                        onSetExpanded = { isBarExpanded = it },
+                        onSelectTab = {},
+                        onOpenSettings = {},
+                        onScrollToTop = {
+                            scope.launch { listState.animateScrollToItem(0) }
+                        },
+                        onScrollToBottom = {
+                            scope.launch {
+                                val count = listState.layoutInfo.totalItemsCount
+                                if (count > 0) listState.animateScrollToItem(count - 1)
+                            }
+                        },
+                    )
+                }
             }
         }
 
         composeTestRule.waitForIdle()
 
-        // 1. At initial top of screen: FAB must be hidden
-        composeTestRule.onNodeWithTag("draw_random_fal_button").assertIsDisplayed()
+        // Old floating FAB no longer exists; bottom bar scroll arrows are visible in expanded mode
         composeTestRule.onNodeWithTag("fal_scroll_to_top_fab").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("bottom_bar_scroll_to_bottom_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("bottom_bar_scroll_to_top_button").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("رفتن به پایین صفحه").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("رفتن به بالای صفحه").assertIsDisplayed()
 
-        // 2. Scroll down to bottom repeat actions on the long reading page
-        composeTestRule.onNodeWithTag("fal_reading_list")
-            .performScrollToNode(hasTestTag("draw_random_fal_bottom_button"))
-        waitUntilTagCount("fal_scroll_to_top_fab", expectedCount = 1)
-
-        // 3. FAB must now appear with proper accessibility contentDescription
-        composeTestRule.onNodeWithTag("fal_scroll_to_top_fab").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("بازگشت به بالای صفحه").assertIsDisplayed()
-
-        // 4. Tap FAB -> smoothly returns to top and hides FAB again
-        composeTestRule.onNodeWithTag("fal_scroll_to_top_fab").performClick()
-        waitUntilTagCount("fal_scroll_to_top_fab", expectedCount = 0)
+        // Tap scroll-down -> reaches bottom repeat actions
+        composeTestRule.onNodeWithTag("bottom_bar_scroll_to_bottom_button").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("draw_random_fal_bottom_button").assertIsDisplayed()
 
+        // Collapse bottom bar -> both scroll arrows remain visible and functional
+        composeTestRule.onNodeWithTag("bottom_bar_drawer_handle").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("bottom_bar_scroll_to_top_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("bottom_bar_scroll_to_bottom_button").assertIsDisplayed()
+
+        // Tap scroll-up while collapsed -> smoothly returns to top
+        composeTestRule.onNodeWithTag("bottom_bar_scroll_to_top_button").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("draw_random_fal_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("fal_scroll_to_top_fab").assertDoesNotExist()
-
-        // 5. Scroll down a second time past the poem to the interpretation section -> FAB re-appears cleanly
-        composeTestRule.onNodeWithTag("fal_reading_list")
-            .performScrollToIndex(4)
-        waitUntilTagCount("fal_scroll_to_top_fab", expectedCount = 1)
-        composeTestRule.onNodeWithTag("fal_scroll_to_top_fab").assertIsDisplayed()
     }
 
     @Test
-    fun browseScreenShowsScrollToTopWhenScrolledAndShortFavoritesKeepsItHidden() {
+    fun favoritesScreenTwoStepDeleteRequiresConfirmationBeforeRemoving() {
         val allGhazals = loadDivan()
-        val subset25 = allGhazals.filter { it.number in 251..275 }
-
-        composeTestRule.setContent {
-            FalHafezTheme(darkTheme = true) {
-                BrowseGhazalsScreen(
-                    ghazals = subset25,
-                    totalDatabaseCount = allGhazals.size,
-                    favoriteIds = emptySet(),
-                    searchQuery = "",
-                    availableMoods = emptyList(),
-                    selectedMood = null,
-                    onSearchQueryChange = {},
-                    onSelectMood = {},
-                    onSelectGhazal = {},
-                    onToggleFavorite = {},
-                    onOpenSettings = {},
-                    onBackToFal = {},
-                )
-            }
-        }
-
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("browse_scroll_to_top_fab").assertDoesNotExist()
-
-        // Scroll down past item index 12
-        composeTestRule.onNodeWithTag("browse_ghazals_list")
-            .performScrollToIndex(12)
-        waitUntilTagCount("browse_scroll_to_top_fab", expectedCount = 1)
-
-        composeTestRule.onNodeWithTag("browse_scroll_to_top_fab").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("browse_scroll_to_top_fab").performClick()
-        waitUntilTagCount("browse_scroll_to_top_fab", expectedCount = 0)
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("browse_scroll_to_top_fab").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("ghazal_list_item_251").assertIsDisplayed()
-    }
-
-    @Test
-    fun shortFavoritesListDoesNotShowScrollToTopButton() {
-        val allGhazals = loadDivan()
-        val twoFavorites = allGhazals.take(2)
+        val firstFav = allGhazals.first()
+        var removedIds by mutableStateOf(emptyList<Int>())
+        var favorites by mutableStateOf(listOf(firstFav))
 
         composeTestRule.setContent {
             FalHafezTheme(darkTheme = false) {
                 FavoritesScreen(
-                    favoriteGhazals = twoFavorites,
+                    favoriteGhazals = favorites,
                     onSelectGhazal = {},
-                    onToggleFavorite = {},
+                    onToggleFavorite = { id ->
+                        removedIds = removedIds + id
+                        favorites = favorites.filterNot { it.id == id }
+                    },
                     onOpenSettings = {},
                     onBackToFal = {},
                 )
@@ -164,8 +152,52 @@ class ScrollToTopUiTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(twoFavorites.first().title).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("favorites_scroll_to_top_fab").assertDoesNotExist()
+        composeTestRule.onNodeWithText(firstFav.title).assertIsDisplayed()
+
+        // Step 1: tap delete icon -> opens confirmation dialog without deleting yet
+        composeTestRule.onNodeWithTag("favorite_delete_button_${firstFav.number}").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("confirm_delete_favorite_dialog").assertIsDisplayed()
+        assertEquals(emptyList<Int>(), removedIds)
+
+        // Cancel keeps the favorite intact
+        composeTestRule.onNodeWithTag("confirm_delete_favorite_no").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("confirm_delete_favorite_dialog").assertDoesNotExist()
+        assertEquals(emptyList<Int>(), removedIds)
+
+        // Step 1 again -> Step 2 confirm deletes the favorite cleanly
+        composeTestRule.onNodeWithTag("favorite_delete_button_${firstFav.number}").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("confirm_delete_favorite_yes").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf(firstFav.id), removedIds)
+    }
+
+    @Test
+    fun settingsDialogShowsCompactMusicCardWithoutDescAndVersionV10() {
+        composeTestRule.setContent {
+            FalHafezTheme(darkTheme = false) {
+                AppSettingsDialog(
+                    currentThemeMode = AppThemeMode.LIGHT,
+                    currentFontScale = 1.20f,
+                    currentApiKey = "",
+                    isOnline = true,
+                    onSelectThemeMode = {},
+                    onSelectFontScale = {},
+                    onSaveKey = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_bg_music_row").assertIsDisplayed()
+        composeTestRule.onNodeWithText("موسیقی سنتی پس‌زمینه").assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            "پخش موسیقی سنتی هنگام ورود به برنامه (با توقف هنگام شروع خوانش صوتی غزل)",
+        ).assertDoesNotExist()
+        composeTestRule.onNodeWithText("V.1.0").assertExists()
     }
 
     companion object {

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -22,12 +23,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -156,6 +160,7 @@ fun Modifier.ambientPersianBackdrop(): Modifier = composed {
     val glowSecondary = FalTheme.extendedColors.ambientGlowSecondary
     this.drawBehind {
         if (size.width <= 0f || size.height <= 0f) return@drawBehind
+        if (glowPrimary == Color.Transparent && glowSecondary == Color.Transparent) return@drawBehind
         val topRadius = size.width * 0.85f
         drawCircle(
             brush = Brush.radialGradient(
@@ -213,43 +218,54 @@ fun GradientPrimaryButton(
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     }
 
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        interactionSource = interactionSource,
-        shape = shape,
-        color = Color.Transparent,
-        shadowElevation = if (enabled) 6.dp else 0.dp,
+    Box(
         modifier = modifier
-            .heightIn(min = minHeight)
-            .pressBounceScale(interactionSource),
+            .minimumInteractiveComponentSize()
+            .pressBounceScale(interactionSource)
+            .clip(shape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = ripple(),
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
+        Surface(
+            shape = shape,
+            color = Color.Transparent,
+            shadowElevation = if (enabled) 5.dp else 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.horizontalGradient(activeColors))
-                .padding(contentPadding),
-            contentAlignment = Alignment.Center,
+                .heightIn(min = minHeight),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.horizontalGradient(activeColors))
+                    .padding(contentPadding),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = activeContentColor,
-                    modifier = Modifier.size(22.dp),
-                )
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = activeContentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = activeContentColor,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = activeContentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

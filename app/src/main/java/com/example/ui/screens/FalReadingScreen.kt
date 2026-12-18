@@ -1,10 +1,17 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -14,6 +21,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,22 +34,23 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Close
@@ -49,14 +58,15 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Casino
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MusicOff
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.ButtonDefaults
@@ -65,51 +75,46 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.audio.GhazalAudioUiState
 import com.example.model.Ghazal
 import com.example.model.IntentionTopic
 import com.example.ui.components.GhazalAudioPlayerCard
 import com.example.ui.components.GradientPrimaryButton
-import com.example.ui.components.LazyScrollToTopButton
 import com.example.ui.components.PersianOrnamentalDivider
 import com.example.ui.components.StructuredInterpretationCard
 import com.example.ui.components.pressBounceScale
@@ -118,6 +123,7 @@ import com.example.ui.theme.FalTheme
 import com.example.ui.theme.VazirmatnFontFamily
 import com.example.util.PersianHighlight
 import com.example.util.PersianNumbers
+import com.example.util.SingleLineHemistich
 import com.example.util.rememberHighlightedPersianText
 import com.example.viewmodel.FalHafezUiState
 
@@ -125,11 +131,14 @@ import com.example.viewmodel.FalHafezUiState
 fun FalReadingScreen(
     state: FalHafezUiState,
     audioState: GhazalAudioUiState = GhazalAudioUiState(),
+    isBackgroundMusicActive: Boolean = state.isBackgroundMusicEnabled,
     onDrawNewFal: () -> Unit,
+    onResetToIntention: () -> Unit = {},
     onSelectGhazal: (Ghazal) -> Unit = {},
     onOpenBrowse: () -> Unit,
     onShareAll: () -> Unit,
     onCopyAll: () -> Unit,
+    onCopyPoemOnly: () -> Unit = {},
     onToggleFavorite: () -> Unit,
     onToggleBeytMeaning: (Int) -> Unit,
     onToggleAllBeytMeanings: () -> Unit,
@@ -137,6 +146,7 @@ fun FalReadingScreen(
     onSelectIntention: (IntentionTopic) -> Unit,
     onCycleFontSize: () -> Unit,
     onOpenSettings: () -> Unit,
+    onToggleBackgroundMusic: () -> Unit = {},
     onCustomIntentionChange: (String) -> Unit,
     onRequestFreshAi: () -> Unit,
     onToggleAudioPlayPause: () -> Unit = {},
@@ -147,8 +157,8 @@ fun FalReadingScreen(
     onDeleteOfflineAudio: () -> Unit = {},
     onRetryAudio: () -> Unit = {},
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
-    val listState = rememberLazyListState()
     val ext = FalTheme.extendedColors
 
     LaunchedEffect(state.falDrawCounter) {
@@ -157,7 +167,20 @@ fun FalReadingScreen(
         }
     }
 
-    val scrollThresholdOffsetPx = with(LocalDensity.current) { 72.dp.roundToPx() }
+    val ghazal = state.currentGhazal
+    if (ghazal == null) {
+        // On the initial screen, do NOT intercept system Back so pressing Back exits the app cleanly.
+        FullScreenHafezIntentionView(
+            isBackgroundMusicEnabled = isBackgroundMusicActive,
+            onToggleBackgroundMusic = onToggleBackgroundMusic,
+            onDrawNewFal = onDrawNewFal,
+            modifier = modifier,
+        )
+        return
+    }
+
+    // On the poem/reading screen, pressing system Back returns to the initial Hafezieh screen and resumes music.
+    BackHandler(onBack = onResetToIntention)
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -176,196 +199,87 @@ fun FalReadingScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-            // 1. Clean Hero Banner
+            // 1. Clean Hero Banner with Top Controls (Music and Font Size Only)
             item(key = "hero_header") {
                 HafezHeroBanner(
+                    isBackgroundMusicEnabled = isBackgroundMusicActive,
+                    onToggleBackgroundMusic = onToggleBackgroundMusic,
                     onCycleFontSize = onCycleFontSize,
-                    onOpenSettings = onOpenSettings,
                 )
             }
 
-            // 2. Primary Gradient CTA + Secondary Toolbar
+            // 2. Unified "یک فاتحه بخوانید" + "نیت کنید (نیت مجدد)" Button + Compact Secondary Toolbar
             item(key = "primary_actions") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GradientPrimaryButton(
-                        text = stringResource(R.string.action_new_fal),
-                        icon = Icons.Rounded.Casino,
-                        onClick = onDrawNewFal,
-                        minHeight = 56.dp,
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("draw_random_fal_button"),
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val browseInteraction = remember { MutableInteractionSource() }
-                        FilledTonalButton(
-                            onClick = onOpenBrowse,
-                            interactionSource = browseInteraction,
-                            modifier = Modifier
-                                .weight(1.1f)
-                                .heightIn(min = 48.dp)
-                                .pressBounceScale(browseInteraction)
-                                .testTag("browse_ghazals_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "جستجو",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        val shareInteraction = remember { MutableInteractionSource() }
-                        FilledTonalButton(
-                            onClick = onShareAll,
-                            interactionSource = shareInteraction,
-                            modifier = Modifier
-                                .weight(1.15f)
-                                .heightIn(min = 48.dp)
-                                .pressBounceScale(shareInteraction)
-                                .testTag("share_fal_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = stringResource(R.string.action_share),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        val copyInteraction = remember { MutableInteractionSource() }
-                        OutlinedButton(
-                            onClick = onCopyAll,
-                            interactionSource = copyInteraction,
-                            modifier = Modifier
-                                .weight(0.95f)
-                                .heightIn(min = 48.dp)
-                                .pressBounceScale(copyInteraction)
-                                .testTag("copy_fal_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ContentCopy,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "کپی",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        val isFav = state.isCurrentFavorite
-                        val favInteraction = remember { MutableInteractionSource() }
-                        val favBg by animateColorAsState(
-                            targetValue = if (isFav) {
-                                ext.favoriteContainer
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            animationSpec = tween(220),
-                            label = "fav_toolbar_bg",
-                        )
-                        val favTint by animateColorAsState(
-                            targetValue = if (isFav) {
-                                ext.favoriteAccent
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            animationSpec = tween(220),
-                            label = "fav_toolbar_tint",
-                        )
-                        val favIconScale by animateFloatAsState(
-                            targetValue = if (isFav) 1.14f else 1f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium,
-                            ),
-                            label = "fav_toolbar_scale",
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val niyatInteraction = remember { MutableInteractionSource() }
                         Surface(
-                            onClick = onToggleFavorite,
-                            interactionSource = favInteraction,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .pressBounceScale(favInteraction)
-                                .testTag("favorite_toggle_button"),
+                            onClick = onDrawNewFal,
+                            interactionSource = niyatInteraction,
                             shape = RoundedCornerShape(16.dp),
-                            color = favBg,
+                            color = Color.Transparent,
+                            shadowElevation = 4.dp,
                             border = BorderStroke(
-                                width = if (isFav) 1.2.dp else 1.dp,
-                                color = if (isFav) {
-                                    ext.favoriteAccent.copy(alpha = 0.45f)
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                },
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.35f),
                             ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .pressBounceScale(niyatInteraction)
+                                .testTag("draw_random_fal_button"),
                         ) {
                             Box(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(ext.ctaGradientStart, ext.ctaGradientEnd),
+                                        ),
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = if (isFav) {
-                                        Icons.Rounded.Favorite
-                                    } else {
-                                        Icons.Outlined.FavoriteBorder
-                                    },
-                                    contentDescription = stringResource(
-                                        if (isFav) R.string.action_favorite_remove else R.string.action_favorite_add,
-                                    ),
-                                    tint = favTint,
-                                    modifier = Modifier
-                                        .size(21.dp)
-                                        .scale(favIconScale),
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.fatiha_prompt),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = Color(0xFFFFF3C4),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        modifier = Modifier.testTag("fatiha_prompt_text"),
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = ext.onCtaGradient,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = "${stringResource(R.string.action_niyat_konid)} (${stringResource(R.string.action_niyat_again)})",
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.ExtraBold,
+                                            ),
+                                            color = ext.onCtaGradient,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
                 }
             }
 
-            // 3. Compact Audio Player + Open Poem Section + Open Interpretation Section
-            val ghazal = state.currentGhazal
-            if (ghazal != null) {
+                // 3. Compact Audio Player + Open Poem Section + Open Interpretation Section
                 if (state.activeHighlightQuery.isNotBlank()) {
                     item(key = "active_highlight_banner") {
                         val matchCount = PersianHighlight.countMatchesInGhazal(ghazal, state.activeHighlightQuery)
@@ -406,9 +320,13 @@ fun FalReadingScreen(
                             allGhazals = state.allGhazals,
                             fontScale = state.fontScaleMultiplier,
                             highlightQuery = state.activeHighlightQuery,
+                            isFavorite = state.isCurrentFavorite,
                             expandedBeytIndices = state.expandedBeytIndices,
                             areAllBeytsExpanded = state.areAllBeytsExpanded,
                             onSelectGhazal = onSelectGhazal,
+                            onOpenBrowse = onOpenBrowse,
+                            onToggleFavorite = onToggleFavorite,
+                            onCopyPoemOnly = onCopyPoemOnly,
                             onToggleBeytMeaning = onToggleBeytMeaning,
                             onToggleAllBeytMeanings = onToggleAllBeytMeanings,
                         )
@@ -431,7 +349,7 @@ fun FalReadingScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp),
+                            .padding(top = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -439,11 +357,11 @@ fun FalReadingScreen(
                             text = "فال جدید",
                             icon = Icons.Rounded.Casino,
                             onClick = onDrawNewFal,
-                            minHeight = 52.dp,
-                            shape = RoundedCornerShape(16.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            minHeight = 38.dp,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier
-                                .weight(1.3f)
+                                .weight(1.25f)
                                 .testTag("draw_random_fal_bottom_button"),
                         )
 
@@ -453,22 +371,22 @@ fun FalReadingScreen(
                             interactionSource = shareBottomInteraction,
                             modifier = Modifier
                                 .weight(1.05f)
-                                .heightIn(min = 52.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
                                 .pressBounceScale(shareBottomInteraction)
                                 .testTag("share_fal_bottom_button"),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             ),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Share,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = stringResource(R.string.action_share),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -483,21 +401,21 @@ fun FalReadingScreen(
                             interactionSource = copyBottomInteraction,
                             modifier = Modifier
                                 .weight(0.85f)
-                                .heightIn(min = 52.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
                                 .pressBounceScale(copyBottomInteraction)
                                 .testTag("copy_fal_bottom_button"),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
                             ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.ContentCopy,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -510,18 +428,6 @@ fun FalReadingScreen(
                     }
                 }
             }
-            }
-
-            LazyScrollToTopButton(
-                listState = listState,
-                minItemIndex = 2,
-                fallbackAtPrevIndexOffsetPx = scrollThresholdOffsetPx,
-                enabled = state.currentGhazal != null,
-                testTag = "fal_scroll_to_top_fab",
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(16.dp),
-            )
         }
     }
 }
@@ -611,13 +517,349 @@ private fun ActiveSearchHighlightBanner(
 }
 
 @Composable
+private fun LuminousNiyatButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val infiniteTransition = rememberInfiniteTransition(label = "luminous_niyat_transition")
+
+    val sheenProgress by infiniteTransition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "niyat_sheen_sweep",
+    )
+
+    val auraPulse by infiniteTransition.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "niyat_aura_pulse",
+    )
+
+    val rimPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "niyat_rim_phase",
+    )
+
+    val pillShape = RoundedCornerShape(34.dp)
+
+    Box(
+        modifier = modifier
+            .width(268.dp)
+            .height(92.dp)
+            .pressBounceScale(interactionSource),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Outer Ambient Turquoise & Warm Coral-Gold Glow Halo (No Stars)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val glowCorner = size.height / 2f
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFF00D4C8).copy(alpha = 0.34f * auraPulse),
+                        Color(0xFF38BDF8).copy(alpha = 0.28f * auraPulse),
+                        Color(0xFFFF7A59).copy(alpha = 0.34f * auraPulse),
+                    ),
+                ),
+                topLeft = Offset(6.dp.toPx(), 8.dp.toPx()),
+                size = Size(size.width - 12.dp.toPx(), size.height - 16.dp.toPx()),
+                cornerRadius = CornerRadius(glowCorner, glowCorner),
+            )
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFF5EEAD4).copy(alpha = 0.55f * auraPulse),
+                        Color(0xFFFDE68A).copy(alpha = 0.45f * auraPulse),
+                        Color(0xFFFF8A65).copy(alpha = 0.55f * auraPulse),
+                    ),
+                ),
+                topLeft = Offset(11.dp.toPx(), 13.dp.toPx()),
+                size = Size(size.width - 22.dp.toPx(), size.height - 26.dp.toPx()),
+                cornerRadius = CornerRadius(36.dp.toPx(), 36.dp.toPx()),
+                style = Stroke(width = 2.dp.toPx()),
+            )
+        }
+
+        // Modern Glassmorphic Jewel Pill Button — Pure Clean Typography (No Star Icons Inside)
+        Surface(
+            onClick = onClick,
+            interactionSource = interactionSource,
+            shape = pillShape,
+            color = Color.Transparent,
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .width(238.dp)
+                .height(64.dp)
+                .testTag("draw_random_fal_button"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0.00f to Color(0xFF00B8A9),
+                                0.48f to Color(0xFF0EA5E9),
+                                1.00f to Color(0xFFFF6B4A),
+                            ),
+                        ),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Smooth Flowing Glass Light-Sheen & Luminous Double Border
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val radius = h / 2f
+
+                    // Top crystal-glass highlight band
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.34f),
+                                Color.White.copy(alpha = 0.06f),
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
+                            endY = h * 0.58f,
+                        ),
+                        topLeft = Offset(2.dp.toPx(), 2.dp.toPx()),
+                        size = Size(w - 4.dp.toPx(), h * 0.56f),
+                        cornerRadius = CornerRadius(radius, radius),
+                    )
+
+                    // Sweeping diagonal luminous glass sheen
+                    val sheenCenterX = w * sheenProgress
+                    val sheenSpan = w * 0.36f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.36f),
+                                Color.Transparent,
+                            ),
+                            start = Offset(sheenCenterX - sheenSpan, 0f),
+                            end = Offset(sheenCenterX + sheenSpan, h),
+                        ),
+                    )
+
+                    // Animated luminous outer rim border
+                    val rimShift = w * rimPhase
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF99F6E4),
+                                Color.White,
+                                Color(0xFFFDE68A),
+                                Color(0xFFFFB4A2),
+                                Color(0xFF99F6E4),
+                            ),
+                            start = Offset(rimShift - w, 0f),
+                            end = Offset(rimShift + w, h),
+                        ),
+                        topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()),
+                        size = Size(w - 3.dp.toPx(), h - 3.dp.toPx()),
+                        cornerRadius = CornerRadius(radius, radius),
+                        style = Stroke(width = 2.4.dp.toPx()),
+                    )
+
+                    // Delicate inner hairline frame
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.28f),
+                        topLeft = Offset(5.5.dp.toPx(), 5.5.dp.toPx()),
+                        size = Size(w - 11.dp.toPx(), h - 11.dp.toPx()),
+                        cornerRadius = CornerRadius(radius - 4.dp.toPx(), radius - 4.dp.toPx()),
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+                }
+
+                // Clean Minimalist Flanking Accents + Bold "نیت کنید" (Zero Stars)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.72f)),
+                    )
+                    Text(
+                        text = stringResource(R.string.action_niyat_konid),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            shadow = Shadow(
+                                color = Color(0x55002B36),
+                                offset = Offset(0f, 2f),
+                                blurRadius = 6f,
+                            ),
+                        ),
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.72f)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullScreenHafezIntentionView(
+    isBackgroundMusicEnabled: Boolean,
+    onToggleBackgroundMusic: () -> Unit,
+    onDrawNewFal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val musicInteraction = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("intention_ready_card"),
+    ) {
+        // Full-Screen Hafezieh Night Photo (Edge-to-Edge)
+        Image(
+            painter = painterResource(id = R.drawable.img_hafez_header_1797261879575),
+            contentDescription = stringResource(R.string.header_banner_desc),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Subtle Atmospheric Gradient Scrim Keeping Hafezieh Vivid & Text Legible
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color(0x7A090A1F),
+                            0.28f to Color(0x26090A1F),
+                            0.55f to Color(0x3D0A0C22),
+                            0.82f to Color(0xB3070918),
+                            1.0f to Color(0xDB050714),
+                        ),
+                    ),
+                ),
+        )
+
+        // Top-Right: Music Toggle Only (Font & Settings Appear After Drawing a Fal)
+        Surface(
+            onClick = onToggleBackgroundMusic,
+            interactionSource = musicInteraction,
+            shape = CircleShape,
+            color = if (isBackgroundMusicEnabled) Color(0x730F3D3E) else Color(0x66090E1E),
+            border = BorderStroke(
+                1.dp,
+                if (isBackgroundMusicEnabled) Color(0xAA2DD4BF) else Color(0x55FFFFFF),
+            ),
+            modifier = Modifier
+                .align(AbsoluteAlignment.TopRight)
+                .statusBarsPadding()
+                .padding(16.dp)
+                .size(48.dp)
+                .pressBounceScale(musicInteraction)
+                .testTag("bg_music_toggle_button"),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (isBackgroundMusicEnabled) {
+                        Icons.Rounded.MusicNote
+                    } else {
+                        Icons.Rounded.MusicOff
+                    },
+                    contentDescription = stringResource(
+                        if (isBackgroundMusicEnabled) {
+                            R.string.bg_music_mute_desc
+                        } else {
+                            R.string.bg_music_unmute_desc
+                        },
+                    ),
+                    tint = if (isBackgroundMusicEnabled) Color(0xFF99F6E4) else Color(0xD9FFFFFF),
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+        }
+
+        // Centered "فال حافظ" Title in the Middle of the Full-Screen Frame
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                ),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("hero_app_title"),
+            )
+        }
+
+        // Bottom Area Inside the Full-Screen Frame: "یک فاتحه بخوانید" + Luminous Jewel Pill "نیت کنید"
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .padding(horizontal = 24.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color(0x7806202B),
+                border = BorderStroke(1.dp, Color(0x995EEAD4)),
+            ) {
+                Text(
+                    text = stringResource(R.string.fatiha_prompt),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color(0xFFE6FFFA),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .testTag("fatiha_prompt_text"),
+                )
+            }
+
+            LuminousNiyatButton(onClick = onDrawNewFal)
+        }
+    }
+}
+
+@Composable
 private fun HafezHeroBanner(
+    isBackgroundMusicEnabled: Boolean,
+    onToggleBackgroundMusic: () -> Unit,
     onCycleFontSize: () -> Unit,
-    onOpenSettings: () -> Unit,
 ) {
     val ext = FalTheme.extendedColors
+    val musicInteraction = remember { MutableInteractionSource() }
     val fontInteraction = remember { MutableInteractionSource() }
-    val settingsInteraction = remember { MutableInteractionSource() }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -628,7 +870,7 @@ private fun HafezHeroBanner(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(176.dp),
+                .height(168.dp),
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_hafez_header_1797261879575),
@@ -665,79 +907,84 @@ private fun HafezHeroBanner(
                     ),
             )
 
-            Column(
+            // Top Action Controls: ONLY Music Icon (Start/Right) and Font Size Icon (End/Left)
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    onClick = onToggleBackgroundMusic,
+                    interactionSource = musicInteraction,
+                    shape = CircleShape,
+                    color = if (isBackgroundMusicEnabled) Color(0x660F3D3E) else Color(0x52090E1E),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isBackgroundMusicEnabled) Color(0x992DD4BF) else Color(0x4DFFFFFF),
+                    ),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .pressBounceScale(musicInteraction)
+                        .testTag("bg_music_toggle_button"),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(
-                            onClick = onCycleFontSize,
-                            interactionSource = fontInteraction,
-                            shape = CircleShape,
-                            color = Color(0x52090E1E),
-                            border = BorderStroke(1.dp, Color(0x4DFFFFFF)),
-                            modifier = Modifier
-                                .size(48.dp)
-                                .pressBounceScale(fontInteraction)
-                                .testTag("font_size_button"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.FormatSize,
-                                    contentDescription = stringResource(R.string.font_size_toggle_desc),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-
-                        Surface(
-                            onClick = onOpenSettings,
-                            interactionSource = settingsInteraction,
-                            shape = CircleShape,
-                            color = Color(0x52090E1E),
-                            border = BorderStroke(1.dp, Color(0x66FBBF24)),
-                            modifier = Modifier
-                                .size(48.dp)
-                                .pressBounceScale(settingsInteraction)
-                                .testTag("settings_button"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Settings,
-                                    contentDescription = stringResource(R.string.action_settings),
-                                    tint = Color(0xFFFDE68A),
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                        }
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isBackgroundMusicEnabled) {
+                                Icons.Rounded.MusicNote
+                            } else {
+                                Icons.Rounded.MusicOff
+                            },
+                            contentDescription = stringResource(
+                                if (isBackgroundMusicEnabled) {
+                                    R.string.bg_music_mute_desc
+                                } else {
+                                    R.string.bg_music_unmute_desc
+                                },
+                            ),
+                            tint = if (isBackgroundMusicEnabled) Color(0xFF99F6E4) else Color(0xCCFFFFFF),
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                        ),
-                        color = Color.White,
-                    )
-                    Text(
-                        text = stringResource(R.string.niyat_banner_text),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFE6EDFF),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Surface(
+                    onClick = onCycleFontSize,
+                    interactionSource = fontInteraction,
+                    shape = CircleShape,
+                    color = Color(0x52090E1E),
+                    border = BorderStroke(1.dp, Color(0x4DFFFFFF)),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .pressBounceScale(fontInteraction)
+                        .testTag("font_size_button"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.FormatSize,
+                            contentDescription = stringResource(R.string.font_size_toggle_desc),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
+
+            // Centered "فال حافظ" Title in the Middle of the Banner
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                ),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(top = 20.dp, start = 16.dp, end = 16.dp)
+                    .testTag("hero_app_title"),
+            )
         }
     }
 }
@@ -748,15 +995,20 @@ private fun GhazalPoemSection(
     allGhazals: List<Ghazal>,
     fontScale: Float,
     highlightQuery: String = "",
+    isFavorite: Boolean = false,
     expandedBeytIndices: Set<Int> = emptySet(),
     areAllBeytsExpanded: Boolean = false,
     onSelectGhazal: (Ghazal) -> Unit = {},
+    onOpenBrowse: () -> Unit = {},
+    onToggleFavorite: () -> Unit = {},
+    onCopyPoemOnly: () -> Unit = {},
     onToggleBeytMeaning: (Int) -> Unit = {},
     onToggleAllBeytMeanings: () -> Unit = {},
 ) {
     val meaningFontSize = (14.5f * fontScale).sp
     val meaningLineHeight = (26.5f * fontScale).sp
     val textMeasurer = rememberTextMeasurer()
+    val ext = FalTheme.extendedColors
 
     Column(
         modifier = Modifier
@@ -764,29 +1016,110 @@ private fun GhazalPoemSection(
             .padding(vertical = 4.dp)
             .testTag("ghazal_poem_card"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Header Row: Dropdown Ghazal Number Selector + Expand/Collapse All Meanings
+        // Header Row 1: Ghazal Number Badge + Search Button beside it, and "کپی شعر" on the left
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GhazalNumberDropdownSelector(
-                currentGhazal = ghazal,
-                allGhazals = allGhazals,
-                highlightQuery = highlightQuery,
-                onSelectGhazal = onSelectGhazal,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                GhazalNumberBadge(
+                    currentGhazal = ghazal,
+                    highlightQuery = highlightQuery,
+                )
 
-            Spacer(modifier = Modifier.width(8.dp))
+                val browseInteraction = remember { MutableInteractionSource() }
+                FilledTonalButton(
+                    onClick = onOpenBrowse,
+                    interactionSource = browseInteraction,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                        .pressBounceScale(browseInteraction)
+                        .testTag("browse_ghazals_button"),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "جستجو",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            val copyPoemInteraction = remember { MutableInteractionSource() }
+            FilledTonalButton(
+                onClick = onCopyPoemOnly,
+                interactionSource = copyPoemInteraction,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                    .pressBounceScale(copyPoemInteraction)
+                    .testTag("copy_poem_only_button"),
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f)),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ContentCopy,
+                    contentDescription = stringResource(R.string.action_copy_poem_only),
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = stringResource(R.string.action_copy_poem_only),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                )
+            }
+        }
+
+        // Header Row 2: Verse Count Badge (Right) + Expand All Meanings + Heart Favorite Button to its Left
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
+            ) {
+                Text(
+                    text = stringResource(R.string.beyt_count_label, PersianNumbers.toPersian(ghazal.beyts.size)),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                )
+            }
 
             val toggleAllInteraction = remember { MutableInteractionSource() }
             val toggleAllBg by animateColorAsState(
                 targetValue = if (areAllBeytsExpanded) {
                     MaterialTheme.colorScheme.secondaryContainer
                 } else {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                    MaterialTheme.colorScheme.primaryContainer
                 },
                 animationSpec = tween(200),
                 label = "toggle_all_bg",
@@ -801,62 +1134,145 @@ private fun GhazalPoemSection(
                 label = "toggle_all_fg",
             )
 
-            FilledTonalButton(
-                onClick = onToggleAllBeytMeanings,
-                interactionSource = toggleAllInteraction,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 42.dp)
-                    .pressBounceScale(toggleAllInteraction)
-                    .testTag("toggle_all_beyt_meanings_button"),
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = toggleAllBg,
-                    contentColor = toggleAllFg,
+            val favInteraction = remember { MutableInteractionSource() }
+            val favBg by animateColorAsState(
+                targetValue = if (isFavorite) ext.favoriteAccent else ext.favoriteContainer,
+                animationSpec = tween(220),
+                label = "fav_poem_row_bg",
+            )
+            val favTint by animateColorAsState(
+                targetValue = if (isFavorite) Color.White else ext.favoriteAccent,
+                animationSpec = tween(220),
+                label = "fav_poem_row_tint",
+            )
+            val favIconScale by animateFloatAsState(
+                targetValue = if (isFavorite) 1.14f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
                 ),
-                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
+                label = "fav_poem_row_scale",
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(
-                    imageVector = if (areAllBeytsExpanded) {
-                        Icons.Rounded.UnfoldLess
-                    } else {
-                        Icons.Rounded.UnfoldMore
-                    },
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = stringResource(
+                FilledTonalButton(
+                    onClick = onToggleAllBeytMeanings,
+                    interactionSource = toggleAllInteraction,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                        .pressBounceScale(toggleAllInteraction)
+                        .testTag("toggle_all_beyt_meanings_button"),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(
+                        1.dp,
                         if (areAllBeytsExpanded) {
-                            R.string.action_collapse_all_meanings
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f)
                         } else {
-                            R.string.action_expand_all_meanings
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
                         },
                     ),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                )
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = toggleAllBg,
+                        contentColor = toggleAllFg,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        imageVector = if (areAllBeytsExpanded) {
+                            Icons.Rounded.UnfoldLess
+                        } else {
+                            Icons.Rounded.UnfoldMore
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = stringResource(
+                            if (areAllBeytsExpanded) {
+                                R.string.action_collapse_all_meanings
+                            } else {
+                                R.string.action_expand_all_meanings
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                    )
+                }
+
+                // Heart Favorite Button positioned immediately to the LEFT of "باز کردن همهٔ معانی" (End in RTL)
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .pressBounceScale(favInteraction)
+                        .clip(RoundedCornerShape(50))
+                        .clickable(
+                            interactionSource = favInteraction,
+                            indication = ripple(),
+                            onClick = onToggleFavorite,
+                        )
+                        .testTag("favorite_toggle_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        modifier = Modifier.height(36.dp),
+                        shape = RoundedCornerShape(50),
+                        color = favBg,
+                        border = BorderStroke(
+                            width = if (isFavorite) 1.2.dp else 1.dp,
+                            color = ext.favoriteAccent.copy(alpha = if (isFavorite) 0.85f else 0.42f),
+                        ),
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) {
+                                    Icons.Rounded.Favorite
+                                } else {
+                                    Icons.Outlined.FavoriteBorder
+                                },
+                                contentDescription = stringResource(
+                                    if (isFavorite) R.string.action_favorite_remove else R.string.action_favorite_add,
+                                ),
+                                tint = favTint,
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .scale(favIconScale),
+                            )
+                        }
+                    }
+                }
             }
         }
 
         PersianOrnamentalDivider()
 
-        // Open, Frameless Verses — Strictly Single-Line per Hemistich, Responsive to Font Scale
+        // Open, Frameless Verses — Strictly Single-Line per Hemistich with Compact Word Spacing
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }.toInt().coerceAtLeast(1)
-            val maxSingleLineFitSp = remember(ghazal.id, availableWidthPx) {
-                computeUniformSingleLineFontSp(
+            val uniformFit = remember(ghazal.id, availableWidthPx) {
+                SingleLineHemistich.computeUniformGhazalFit(
                     ghazal = ghazal,
-                    maxFontSp = 24f,
+                    maxFontSp = 26f,
                     minFontSp = 10.5f,
                     availableWidthPx = availableWidthPx,
                     textMeasurer = textMeasurer,
+                    fontWeight = FontWeight.Bold,
                 )
             }
             val normalizedScaleLevel = ((fontScale - 1.0f) / 0.38f).coerceIn(0f, 1f)
-            val verseScaleRatio = 0.74f + (0.26f * normalizedScaleLevel)
-            val scaledVerseFontSp = (maxSingleLineFitSp * verseScaleRatio).coerceAtLeast(10.5f)
+            val verseScaleRatio = 0.78f + (0.22f * normalizedScaleLevel)
+            val scaledVerseFontSp = (uniformFit.fontSizeSp * verseScaleRatio).coerceAtLeast(10.5f)
+            val preferredSpaceRatio = if (fontScale >= 1.15f) {
+                minOf(uniformFit.spaceRatio, 0.58f)
+            } else {
+                uniformFit.spaceRatio
+            }
             val isDark = FalTheme.extendedColors.isDark
 
             Column(
@@ -880,28 +1296,46 @@ private fun GhazalPoemSection(
                     val firstHighlighted = rememberHighlightedPersianText(beyt.first, highlightQuery)
                     val secondHighlighted = rememberHighlightedPersianText(beyt.second, highlightQuery)
 
-                    val lineOneSp = remember(beyt.first, scaledVerseFontSp, availableWidthPx) {
-                        fitSingleLineFontSp(
+                    val fitOne = remember(beyt.first, scaledVerseFontSp, preferredSpaceRatio, availableWidthPx) {
+                        SingleLineHemistich.fitSingleLine(
                             text = beyt.first,
                             startFontSp = scaledVerseFontSp,
                             minFontSp = 9.5f,
+                            preferredSpaceRatio = preferredSpaceRatio,
                             fontWeight = FontWeight.Bold,
                             availableWidthPx = availableWidthPx,
                             textMeasurer = textMeasurer,
                         )
                     }
-                    val lineTwoSp = remember(beyt.second, scaledVerseFontSp, availableWidthPx) {
-                        fitSingleLineFontSp(
+                    val fitTwo = remember(beyt.second, scaledVerseFontSp, preferredSpaceRatio, availableWidthPx) {
+                        SingleLineHemistich.fitSingleLine(
                             text = beyt.second,
                             startFontSp = scaledVerseFontSp,
                             minFontSp = 9.5f,
-                            fontWeight = FontWeight.Normal,
+                            preferredSpaceRatio = preferredSpaceRatio,
+                            fontWeight = FontWeight.Bold,
                             availableWidthPx = availableWidthPx,
                             textMeasurer = textMeasurer,
                         )
                     }
-                    val beytFontSp = minOf(lineOneSp, lineTwoSp)
-                    val beytLineHeight = (beytFontSp * 1.72f).sp
+                    val beytFontSp = minOf(fitOne.fontSizeSp, fitTwo.fontSizeSp)
+                    val beytSpaceRatio = minOf(fitOne.spaceRatio, fitTwo.spaceRatio)
+                    val beytLineHeight = (beytFontSp * 1.68f).sp
+
+                    val compactFirst = remember(firstHighlighted, beytFontSp, beytSpaceRatio) {
+                        SingleLineHemistich.applyCompactWordSpacing(
+                            annotated = firstHighlighted,
+                            fontSizeSp = beytFontSp,
+                            spaceRatio = beytSpaceRatio,
+                        )
+                    }
+                    val compactSecond = remember(secondHighlighted, beytFontSp, beytSpaceRatio) {
+                        SingleLineHemistich.applyCompactWordSpacing(
+                            annotated = secondHighlighted,
+                            fontSizeSp = beytFontSp,
+                            spaceRatio = beytSpaceRatio,
+                        )
+                    }
 
                     Column(
                         modifier = Modifier
@@ -910,7 +1344,7 @@ private fun GhazalPoemSection(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = firstHighlighted,
+                            text = compactFirst,
                             fontFamily = AmiriPoemFontFamily,
                             fontSize = beytFontSp.sp,
                             lineHeight = beytLineHeight,
@@ -924,12 +1358,16 @@ private fun GhazalPoemSection(
                         )
 
                         Text(
-                            text = secondHighlighted,
+                            text = compactSecond,
                             fontFamily = AmiriPoemFontFamily,
                             fontSize = beytFontSp.sp,
                             lineHeight = beytLineHeight,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDark) {
+                                MaterialTheme.colorScheme.onBackground
+                            } else {
+                                Color(0xFF062C3B)
+                            },
                             textAlign = TextAlign.End,
                             maxLines = 1,
                             softWrap = false,
@@ -1106,8 +1544,9 @@ private fun GhazalPoemSection(
                                                 fontFamily = VazirmatnFontFamily,
                                                 fontSize = meaningFontSize,
                                                 lineHeight = meaningLineHeight,
+                                                fontWeight = FontWeight.Bold,
                                             ),
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = MaterialTheme.colorScheme.onBackground,
                                         )
                                     }
                                 }
@@ -1154,43 +1593,28 @@ private fun GhazalPoemSection(
 }
 
 @Composable
-private fun GhazalNumberDropdownSelector(
+private fun GhazalNumberBadge(
     currentGhazal: Ghazal,
-    allGhazals: List<Ghazal>,
     highlightQuery: String,
-    onSelectGhazal: (Ghazal) -> Unit,
 ) {
     val ext = FalTheme.extendedColors
-    var expanded by remember { mutableStateOf(false) }
-    val interactionSource = remember { MutableInteractionSource() }
-
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(200),
-        label = "ghazal_picker_arrow",
-    )
+    val badgeGradient = if (ext.isDark) {
+        listOf(ext.ctaGradientStart, ext.ctaGradientEnd)
+    } else {
+        listOf(Color(0xFFFF6B35), Color(0xFFFF9F1C))
+    }
 
     Surface(
-        onClick = { expanded = true },
-        interactionSource = interactionSource,
         shape = RoundedCornerShape(50),
         color = Color.Transparent,
         shadowElevation = 3.dp,
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .pressBounceScale(interactionSource)
-            .testTag("ghazal_number_selector"),
+        modifier = Modifier.testTag("ghazal_number_badge"),
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(ext.ctaGradientStart, ext.ctaGradientEnd),
-                    ),
-                )
-                .padding(start = 15.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                .background(Brush.horizontalGradient(colors = badgeGradient))
+                .padding(horizontal = 13.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = rememberHighlightedPersianText(
@@ -1200,352 +1624,9 @@ private fun GhazalNumberDropdownSelector(
                     ),
                     query = highlightQuery,
                 ),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = ext.onCtaGradient,
-            )
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = "انتخاب شماره غزل",
-                tint = ext.onCtaGradient,
-                modifier = Modifier
-                    .size(20.dp)
-                    .rotate(arrowRotation),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                color = Color.White,
             )
         }
     }
-
-    if (expanded) {
-        GhazalNumberPickerDialog(
-            currentGhazalNumber = currentGhazal.number,
-            allGhazals = allGhazals,
-            onSelectGhazal = { picked ->
-                expanded = false
-                onSelectGhazal(picked)
-            },
-            onDismiss = { expanded = false },
-        )
-    }
-}
-
-@Composable
-private fun GhazalNumberPickerDialog(
-    currentGhazalNumber: Int,
-    allGhazals: List<Ghazal>,
-    onSelectGhazal: (Ghazal) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var filterQuery by remember { mutableStateOf("") }
-    val pickerListState = rememberLazyListState()
-
-    val normalizedQuery = remember(filterQuery) {
-        PersianNumbers.normalizePersianForSearch(filterQuery)
-    }
-    val isNumericQuery = remember(normalizedQuery) {
-        normalizedQuery.isNotEmpty() && normalizedQuery.all { it.isDigit() }
-    }
-
-    val filteredGhazals = remember(allGhazals, normalizedQuery, isNumericQuery) {
-        when {
-            normalizedQuery.isEmpty() -> allGhazals
-            isNumericQuery -> {
-                val exactNumber = normalizedQuery.toIntOrNull()
-                if (exactNumber != null) {
-                    allGhazals.filter { it.number == exactNumber }
-                } else {
-                    emptyList()
-                }
-            }
-            else -> allGhazals.filter { g ->
-                PersianNumbers.normalizePersianForSearch(g.title).contains(normalizedQuery)
-            }
-        }
-    }
-
-    val submitSearch: () -> Unit = {
-        if (normalizedQuery.isNotEmpty()) {
-            val target = if (isNumericQuery) {
-                val exactNumber = normalizedQuery.toIntOrNull()
-                allGhazals.firstOrNull { it.number == exactNumber }
-            } else {
-                filteredGhazals.firstOrNull()
-            }
-            if (target != null) {
-                onSelectGhazal(target)
-            }
-        }
-    }
-
-    LaunchedEffect(normalizedQuery) {
-        if (normalizedQuery.isEmpty()) {
-            val currentIdx = allGhazals.indexOfFirst { it.number == currentGhazalNumber }
-            if (currentIdx in allGhazals.indices) {
-                pickerListState.scrollToItem(currentIdx)
-            }
-        } else {
-            pickerListState.scrollToItem(0)
-        }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .widthIn(max = 420.dp)
-                .heightIn(min = 240.dp, max = 500.dp)
-                .testTag("ghazal_number_dropdown_menu"),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 6.dp,
-            shadowElevation = 10.dp,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "انتخاب شماره غزل",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "بستن",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                val canSubmitSearch = normalizedQuery.isNotEmpty() && filteredGhazals.isNotEmpty()
-
-                OutlinedTextField(
-                    value = filterQuery,
-                    onValueChange = { filterQuery = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("ghazal_picker_search_input"),
-                    placeholder = {
-                        Text(
-                            text = "شماره غزل (۱ تا ۴۹۵) یا مطلع…",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = { submitSearch() },
-                        onDone = { submitSearch() },
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    leadingIcon = {
-                        IconButton(
-                            onClick = submitSearch,
-                            enabled = canSubmitSearch,
-                            modifier = Modifier.testTag("ghazal_picker_search_action"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = "جستجو و رفتن به غزل",
-                                tint = if (canSubmitSearch) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(21.dp),
-                            )
-                        }
-                    },
-                    trailingIcon = {
-                        if (filterQuery.isNotEmpty()) {
-                            IconButton(onClick = { filterQuery = "" }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "پاک کردن",
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    },
-                )
-
-                if (filteredGhazals.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (isNumericQuery) {
-                                "غزلی با شماره ${PersianNumbers.toPersian(normalizedQuery)} یافت نشد (۱ تا ۴۹۵)"
-                            } else {
-                                "غزلی با این عبارت یافت نشد"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        state = pickerListState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        items(filteredGhazals, key = { it.id }) { item ->
-                            val isSelected = item.number == currentGhazalNumber
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (isSelected) {
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                                        },
-                                    )
-                                    .clickable { onSelectGhazal(item) }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                                    .testTag("ghazal_picker_item_${item.number}"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surface
-                                    },
-                                ) {
-                                    Text(
-                                        text = PersianNumbers.toPersian(item.number),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                    )
-                                }
-                                Text(
-                                    text = item.title,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontFamily = AmiriPoemFontFamily,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Computes a harmonious font size for the entire ghazal so that all hemistichs fit cleanly on a
- * single line without wrapping, preserving classic Persian poetic rhythm.
- */
-private fun computeUniformSingleLineFontSp(
-    ghazal: Ghazal,
-    maxFontSp: Float,
-    minFontSp: Float,
-    availableWidthPx: Int,
-    textMeasurer: TextMeasurer,
-): Float {
-    var bestSp = maxFontSp
-    for (beyt in ghazal.beyts) {
-        bestSp = fitSingleLineFontSp(
-            text = beyt.first,
-            startFontSp = bestSp,
-            minFontSp = minFontSp,
-            fontWeight = FontWeight.Bold,
-            availableWidthPx = availableWidthPx,
-            textMeasurer = textMeasurer,
-        )
-        bestSp = fitSingleLineFontSp(
-            text = beyt.second,
-            startFontSp = bestSp,
-            minFontSp = minFontSp,
-            fontWeight = FontWeight.Normal,
-            availableWidthPx = availableWidthPx,
-            textMeasurer = textMeasurer,
-        )
-        if (bestSp <= minFontSp) break
-    }
-    return bestSp
-}
-
-/**
- * Measures [text] with [textMeasurer] and returns the largest font size (in sp, <= [startFontSp])
- * that fits strictly within [availableWidthPx] on a single line.
- */
-private fun fitSingleLineFontSp(
-    text: String,
-    startFontSp: Float,
-    minFontSp: Float,
-    fontWeight: FontWeight,
-    availableWidthPx: Int,
-    textMeasurer: TextMeasurer,
-): Float {
-    if (text.isBlank()) return startFontSp
-    val safeWidthPx = (availableWidthPx - 4).coerceAtLeast(1)
-    var candidate = startFontSp
-    while (candidate > minFontSp) {
-        val layout = textMeasurer.measure(
-            text = AnnotatedString(text),
-            style = TextStyle(
-                fontFamily = AmiriPoemFontFamily,
-                fontSize = candidate.sp,
-                fontWeight = fontWeight,
-            ),
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
-        )
-        if (layout.size.width <= safeWidthPx && !layout.hasVisualOverflow) {
-            return candidate
-        }
-        candidate = (candidate - 0.5f).coerceAtLeast(minFontSp)
-    }
-    return minFontSp
 }

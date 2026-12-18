@@ -51,6 +51,8 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
@@ -65,6 +67,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -102,6 +105,7 @@ fun AppSettingsDialog(
     currentFontScale: Float,
     currentApiKey: String,
     isOnline: Boolean,
+    isBackgroundMusicEnabled: Boolean = true,
     favoritesCount: Int = 0,
     offlineAudioStats: OfflineAudioCacheStats = OfflineAudioCacheStats(),
     batchDownloadState: BatchDownloadUiState = BatchDownloadUiState(),
@@ -109,6 +113,7 @@ fun AppSettingsDialog(
     isAudioTransferInProgress: Boolean = false,
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onSelectFontScale: (Float) -> Unit,
+    onSetBackgroundMusicEnabled: (Boolean) -> Unit = {},
     onSaveKey: (String) -> Unit,
     onStartOrResumeBatchDownload: () -> Unit = {},
     onPauseBatchDownload: () -> Unit = {},
@@ -240,6 +245,77 @@ fun AppSettingsDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("font_scale_xlarge"),
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+
+                // 2.5 Compact Background Traditional Instrumental Music Toggle
+                Surface(
+                    onClick = { onSetBackgroundMusicEnabled(!isBackgroundMusicEnabled) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isBackgroundMusicEnabled) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_bg_music_row"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(9.dp),
+                            color = if (isBackgroundMusicEnabled) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isBackgroundMusicEnabled) {
+                                        Icons.Rounded.MusicNote
+                                    } else {
+                                        Icons.Rounded.MusicOff
+                                    },
+                                    contentDescription = null,
+                                    tint = if (isBackgroundMusicEnabled) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = stringResource(R.string.settings_bg_music_section),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        Switch(
+                            checked = isBackgroundMusicEnabled,
+                            onCheckedChange = onSetBackgroundMusicEnabled,
+                            modifier = Modifier.testTag("settings_bg_music_switch"),
                         )
                     }
                 }

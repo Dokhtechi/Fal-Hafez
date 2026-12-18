@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
@@ -36,6 +38,10 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -47,9 +53,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +76,6 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.Ghazal
 import com.example.ui.components.GradientPrimaryButton
-import com.example.ui.components.LazyScrollToTopButton
 import com.example.ui.components.pressBounceScale
 import com.example.ui.theme.AmiriPoemFontFamily
 import com.example.ui.theme.FalTheme
@@ -89,12 +97,12 @@ fun BrowseGhazalsScreen(
     onOpenSettings: () -> Unit,
     onBackToFal: () -> Unit,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     BackHandler(onBack = onBackToFal)
 
     val isFiltered = searchQuery.isNotBlank() || selectedMood != null
     val ext = FalTheme.extendedColors
-    val listState = rememberLazyListState()
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -290,7 +298,7 @@ fun BrowseGhazalsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("browse_ghazals_list"),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(ghazals, key = { it.id }) { ghazal ->
@@ -303,16 +311,6 @@ fun BrowseGhazalsScreen(
                             )
                         }
                     }
-
-                    LazyScrollToTopButton(
-                        listState = listState,
-                        minItemIndex = 3,
-                        enabled = ghazals.isNotEmpty(),
-                        testTag = "browse_scroll_to_top_fab",
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp),
-                    )
                 }
             }
         }
@@ -327,10 +325,11 @@ fun FavoritesScreen(
     onOpenSettings: () -> Unit,
     onBackToFal: () -> Unit,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     BackHandler(onBack = onBackToFal)
     val ext = FalTheme.extendedColors
-    val listState = rememberLazyListState()
+    var pendingDeleteGhazal by remember { mutableStateOf<Ghazal?>(null) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -432,8 +431,10 @@ fun FavoritesScreen(
                 ) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("favorites_ghazals_list"),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(favoriteGhazals, key = { it.id }) { ghazal ->
@@ -441,23 +442,88 @@ fun FavoritesScreen(
                                 ghazal = ghazal,
                                 isFavorite = true,
                                 onClick = { onSelectGhazal(ghazal) },
-                                onToggleFavorite = { onToggleFavorite(ghazal.id) },
+                                onToggleFavorite = { pendingDeleteGhazal = ghazal },
+                                isTwoStepDeleteMode = true,
                             )
                         }
                     }
-
-                    LazyScrollToTopButton(
-                        listState = listState,
-                        minItemIndex = 3,
-                        enabled = favoriteGhazals.isNotEmpty(),
-                        testTag = "favorites_scroll_to_top_fab",
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(16.dp),
-                    )
                 }
             }
         }
+    }
+
+    // Step 2: Confirmation dialog before removing a poem from Favorites
+    val ghazalToDelete = pendingDeleteGhazal
+    if (ghazalToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteGhazal = null },
+            modifier = Modifier.testTag("confirm_delete_favorite_dialog"),
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            icon = {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.errorContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.favorite_delete_confirm_title),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.favorite_delete_confirm_body,
+                        PersianNumbers.toPersian(ghazalToDelete.number),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val id = ghazalToDelete.id
+                        pendingDeleteGhazal = null
+                        onToggleFavorite(id)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("confirm_delete_favorite_yes"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.favorite_delete_confirm_yes),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeleteGhazal = null },
+                    modifier = Modifier.testTag("confirm_delete_favorite_no"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.favorite_delete_confirm_no),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -468,6 +534,7 @@ private fun GhazalListCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     highlightQuery: String = "",
+    isTwoStepDeleteMode: Boolean = false,
 ) {
     val ext = FalTheme.extendedColors
     val cardInteraction = remember { MutableInteractionSource() }
@@ -570,29 +637,52 @@ private fun GhazalListCard(
                 }
             }
 
-            Surface(
-                onClick = onToggleFavorite,
-                interactionSource = favInteraction,
-                shape = CircleShape,
-                color = favBg,
-                modifier = Modifier
-                    .size(48.dp)
-                    .pressBounceScale(favInteraction)
-                    .testTag("list_favorite_button_${ghazal.number}"),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isFavorite) {
-                            Icons.Rounded.Favorite
-                        } else {
-                            Icons.Outlined.FavoriteBorder
-                        },
-                        contentDescription = if (isFavorite) "حذف از علاقه‌مندی‌ها" else "نشان‌کردن غزل",
-                        tint = favTint,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .scale(favScale),
-                    )
+            if (isTwoStepDeleteMode) {
+                Surface(
+                    onClick = onToggleFavorite,
+                    interactionSource = favInteraction,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .pressBounceScale(favInteraction)
+                        .testTag("favorite_delete_button_${ghazal.number}"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = stringResource(R.string.action_favorite_remove),
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    onClick = onToggleFavorite,
+                    interactionSource = favInteraction,
+                    shape = CircleShape,
+                    color = favBg,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .pressBounceScale(favInteraction)
+                        .testTag("list_favorite_button_${ghazal.number}"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isFavorite) {
+                                Icons.Rounded.Favorite
+                            } else {
+                                Icons.Outlined.FavoriteBorder
+                            },
+                            contentDescription = if (isFavorite) "حذف از علاقه‌مندی‌ها" else "نشان‌کردن غزل",
+                            tint = favTint,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .scale(favScale),
+                        )
+                    }
                 }
             }
         }

@@ -49,7 +49,7 @@
     <string name="header_banner_desc">نگارهٔ آرامگاه حافظیه شیراز با تذهیب ایرانی</string>
     <string name="font_size_toggle_desc">تغییر اندازهٔ قلم مطالعه</string>
     <string name="niyat_banner_text">نیت کنید، چشم بر هم بگذارید و با یاد حافظ شیرازی فال خود را بگشایید</string>
-    <string name="action_share">اشتراک‌گذاری</string>
+    <string name="action_share">اشتراک</string>
     <string name="action_share_full">اشتراک‌گذاری غزل و تعبیر</string>
     <string name="action_settings">تنظیمات</string>
     <string name="settings_title">تنظیمات اپلیکیشن</string>
@@ -112,7 +112,7 @@
     <string name="settings_about_creator_label">سازنده</string>
     <string name="settings_about_creator_name">آقای محمد عظیمی</string>
     <string name="settings_about_version_label">شماره ورژن</string>
-    <string name="settings_about_version_value">V.1.1</string>
+    <string name="settings_about_version_value">V.1.0</string>
     <string name="settings_about_date_label">تاریخ ساخت برنامه</string>
     <string name="settings_about_date_value">۱۴۰۵/۰۹/۲۴</string>
     <string name="settings_export_offline_audio">پشتیبان‌گیری در پوشه</string>
@@ -126,5 +126,25 @@
     <string name="settings_restore_action">بازیابی</string>
     <string name="settings_backup_in_progress">در حال پشتیبان‌گیری…</string>
     <string name="settings_restore_in_progress">در حال بازیابی…</string>
-    <string name="action_scroll_to_top">بازگشت به بالای صفحه</string>
+    <string name="action_scroll_to_top">رفتن به بالای صفحه</string>
+    <string name="action_scroll_to_bottom">رفتن به پایین صفحه</string>
+    <string name="favorite_delete_confirm_title">حذف از علاقه‌مندی‌ها</string>
+    <string name="favorite_delete_confirm_body">آیا مطمئن هستید که می‌خواهید غزل شماره %1$s را از فهرست علاقه‌مندی‌ها حذف کنید؟</string>
+    <string name="favorite_delete_confirm_yes">بله، حذف شود</string>
+    <string name="favorite_delete_confirm_no">انصراف</string>
+    <string name="action_niyat_konid">نیت کنید</string>
+    <string name="action_niyat_again">نیت مجدد</string>
+    <string name="action_return_to_niyat">بازگشت به حالت نیت</string>
+    <string name="fatiha_prompt">یک فاتحه بخوانید</string>
+    <string name="intention_ready_title">آماده برای نیت</string>
+    <string name="intention_ready_subtitle">دل را آرام کنید، نیت خود را در ذهن بگذرانید و روی «نیت کنید» بزنید تا غزل و تعبیر فال شما گشوده شود.</string>
+    <string name="action_copy_poem_only">کپی شعر</string>
+    <string name="snackbar_poem_only_copied">متن شعر غزل در حافظه کپی شد.</string>
+    <string name="bg_music_mute_desc">بی‌صدا کردن موسیقی پس‌زمینه</string>
+    <string name="bg_music_unmute_desc">پخش موسیقی پس‌زمینه</string>
+    <string name="settings_bg_music_section">موسیقی سنتی پس‌زمینه</string>
+    <string name="settings_bg_music_desc">پخش موسیقی سنتی هنگام ورود به برنامه (با توقف هنگام شروع خوانش صوتی غزل)</string>
+    <string name="hafez_portrait_desc">نگارهٔ خواجه حافظ شیرازی</string>
+    <string name="bottom_bar_collapse_desc">جمع کردن نوار پایین</string>
+    <string name="bottom_bar_expand_desc">باز کردن نوار پایین</string>
 </resources>
