@@ -11,11 +11,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.BackgroundMusicController
 import com.example.audio.BackgroundMusicEngine
@@ -219,6 +221,19 @@ class IntentionAndAudioFeaturesTest {
         assertTrue(fullText.contains("تعبیر و پیام غزل"))
         assertTrue(fullText.contains(opened.interpretation.openingMeaning))
 
+        // Single-beyt copy & share builders format individual couplets cleanly
+        val singleBeytCopy = viewModel.buildCopyableBeytText(1)
+        assertEquals(
+            "${opened.beyts[1].first.trim()}\n${opened.beyts[1].second.trim()}",
+            singleBeytCopy,
+        )
+        val singleBeytShare = viewModel.buildShareableBeytText(1)
+        assertTrue(singleBeytShare.contains(opened.beyts[1].first.trim()))
+        assertTrue(singleBeytShare.contains(opened.beyts[1].second.trim()))
+        assertTrue(singleBeytShare.contains("حافظ شیرازی"))
+        assertEquals("", viewModel.buildCopyableBeytText(999))
+        assertEquals("", viewModel.buildShareableBeytText(-1))
+
         // Returning to intention state clears currentGhazal cleanly
         viewModel.resetToIntentionState()
         assertNull(viewModel.uiState.value.currentGhazal)
@@ -324,21 +339,33 @@ class IntentionAndAudioFeaturesTest {
         composeTestRule.onNodeWithTag("fal_reading_list")
             .performScrollToNode(hasTestTag("ghazal_poem_card"))
         composeTestRule.waitForIdle()
+        // Music icon remains visible even after scrolling past the hero banner
+        composeTestRule.onNodeWithTag("bg_music_toggle_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("ghazal_number_badge").assertIsDisplayed()
         composeTestRule.onNodeWithTag("browse_ghazals_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("toggle_all_beyt_meanings_button").assertIsDisplayed()
+        // Verse count ("... بیت") and Expand All Meanings controls are removed
+        composeTestRule.onNodeWithTag("toggle_all_beyt_meanings_button").assertDoesNotExist()
+        composeTestRule.onNodeWithText("${com.example.util.PersianNumbers.toPersian(sampleGhazal.beyts.size)} بیت").assertDoesNotExist()
+        // Heart favorite button sits right next to "کپی شعر"
+        composeTestRule.onNodeWithTag("copy_poem_only_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("favorite_toggle_button").assertIsDisplayed()
         val favBounds = composeTestRule.onNodeWithTag("favorite_toggle_button").getUnclippedBoundsInRoot()
-        val expandAllBounds = composeTestRule.onNodeWithTag("toggle_all_beyt_meanings_button").getUnclippedBoundsInRoot()
+        val copyPoemBounds = composeTestRule.onNodeWithTag("copy_poem_only_button").getUnclippedBoundsInRoot()
         assertTrue(
-            "Favorite heart button should sit to the left of Expand All Meanings",
-            favBounds.left < expandAllBounds.left,
+            "Favorite heart button should sit beside Copy Poem on the same row",
+            kotlin.math.abs(favBounds.top.value - copyPoemBounds.top.value) < 20f &&
+                favBounds.left < copyPoemBounds.left,
         )
         composeTestRule.onNodeWithTag("ghazal_number_selector").assertDoesNotExist()
         composeTestRule.onNodeWithContentDescription("انتخاب شماره غزل").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("copy_poem_only_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("copy_poem_only_button").performClick()
         assertEquals(1, copyPoemOnlyCount)
+
+        // Scrolling all the way to the bottom keeps the music icon visible and clickable
+        composeTestRule.onNodeWithTag("fal_reading_list")
+            .performScrollToNode(hasTestTag("draw_random_fal_bottom_button"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("bg_music_toggle_button").assertIsDisplayed()
 
         // Pressing system Back on the poem screen returns cleanly to the first screen (with Hafezieh photo)
         assertTrue(
@@ -429,5 +456,89 @@ class IntentionAndAudioFeaturesTest {
         composeTestRule.onNodeWithTag("settings_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("bottom_bar_scroll_to_top_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("bottom_bar_scroll_to_bottom_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun longPressOnAnyIndividualBeytRevealsShareAndCopyBarDirectlyAboveIt() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val allGhazals = runBlocking { HafezLocalRepository(context).getAllGhazals() }
+        val sampleGhazal: Ghazal = allGhazals.first()
+
+        val copiedBeytIndices = mutableListOf<Int>()
+        val sharedBeytIndices = mutableListOf<Int>()
+
+        composeTestRule.setContent {
+            FalHafezTheme {
+                FalReadingScreen(
+                    state = FalHafezUiState(
+                        isLoadingDivan = false,
+                        allGhazals = allGhazals,
+                        currentGhazal = sampleGhazal,
+                    ),
+                    onDrawNewFal = {},
+                    onOpenBrowse = {},
+                    onShareAll = {},
+                    onCopyAll = {},
+                    onCopyBeyt = { idx -> copiedBeytIndices.add(idx) },
+                    onShareBeyt = { idx -> sharedBeytIndices.add(idx) },
+                    onToggleFavorite = {},
+                    onToggleBeytMeaning = {},
+                    onToggleAllBeytMeanings = {},
+                    onClearHighlight = {},
+                    onSelectIntention = {},
+                    onCycleFontSize = {},
+                    onOpenSettings = {},
+                    onCustomIntentionChange = {},
+                    onRequestFreshAi = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("fal_reading_list")
+            .performScrollToNode(hasTestTag("ghazal_poem_card"))
+        composeTestRule.waitForIdle()
+
+        // Initially no couplet action bar is open
+        composeTestRule.onNodeWithTag("beyt_action_bar_0").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("beyt_action_bar_1").assertDoesNotExist()
+
+        // Long-press couplet 0 -> reveals Share & Copy bar directly above couplet 0
+        composeTestRule.onNodeWithTag("beyt_item_0").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("beyt_action_bar_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("beyt_share_button_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("beyt_copy_button_0").assertIsDisplayed()
+        val bar0Bounds = composeTestRule.onNodeWithTag("beyt_action_bar_0").getUnclippedBoundsInRoot()
+        val beyt0Bounds = composeTestRule.onNodeWithTag("beyt_item_0").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Couplet 0 action bar should appear directly above couplet 0",
+            bar0Bounds.bottom.value <= beyt0Bounds.top.value + 4f,
+        )
+
+        // Tap Copy on couplet 0 -> invokes onCopyBeyt(0) and closes the bar
+        composeTestRule.onNodeWithTag("beyt_copy_button_0").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf(0), copiedBeytIndices)
+        composeTestRule.onNodeWithTag("beyt_action_bar_0").assertDoesNotExist()
+
+        // Long-press couplet 1 -> reveals Share & Copy bar directly above couplet 1
+        composeTestRule.onNodeWithTag("beyt_item_1").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("beyt_action_bar_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("beyt_action_bar_0").assertDoesNotExist()
+        val bar1Bounds = composeTestRule.onNodeWithTag("beyt_action_bar_1").getUnclippedBoundsInRoot()
+        val beyt1Bounds = composeTestRule.onNodeWithTag("beyt_item_1").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Couplet 1 action bar should appear directly above couplet 1",
+            bar1Bounds.bottom.value <= beyt1Bounds.top.value + 4f,
+        )
+
+        // Tap Share on couplet 1 -> invokes onShareBeyt(1) and closes the bar
+        composeTestRule.onNodeWithTag("beyt_share_button_1").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf(1), sharedBeytIndices)
+        composeTestRule.onNodeWithTag("beyt_action_bar_1").assertDoesNotExist()
     }
 }

@@ -501,6 +501,23 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
         }.trim()
     }
 
+    fun buildCopyableBeytText(beytIndex: Int): String {
+        val ghazal = _uiState.value.currentGhazal ?: return ""
+        val beyt = ghazal.beyts.getOrNull(beytIndex) ?: return ""
+        return "${beyt.first.trim()}\n${beyt.second.trim()}"
+    }
+
+    fun buildShareableBeytText(beytIndex: Int): String {
+        val ghazal = _uiState.value.currentGhazal ?: return ""
+        val beyt = ghazal.beyts.getOrNull(beytIndex) ?: return ""
+        return buildString {
+            appendLine(beyt.first.trim())
+            appendLine(beyt.second.trim())
+            appendLine()
+            append("— حافظ شیرازی (غزل شماره ${PersianNumbers.toPersian(ghazal.number)})")
+        }
+    }
+
     fun buildShareableFullText(): String {
         val state = _uiState.value
         val ghazal = state.currentGhazal ?: return ""
@@ -1021,5 +1038,13 @@ class FalHafezViewModel(application: Application) : AndroidViewModel(application
 
     fun notifyShareFallbackCopied() {
         _snackbarEvents.tryEmit("پنجرهٔ اشتراک‌گذاری در دسترس نبود؛ متن کامل غزل و تعبیر کپی شد.")
+    }
+
+    fun notifyBeytCopied() {
+        _snackbarEvents.tryEmit("بیت در حافظه کپی شد.")
+    }
+
+    fun notifyBeytShareFallbackCopied() {
+        _snackbarEvents.tryEmit("پنجرهٔ اشتراک‌گذاری در دسترس نبود؛ بیت در حافظه کپی شد.")
     }
 }

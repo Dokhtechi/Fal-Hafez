@@ -8,6 +8,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -22,14 +23,19 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -66,15 +72,13 @@ import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.UnfoldLess
-import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -83,8 +87,11 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,8 +105,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -139,6 +148,8 @@ fun FalReadingScreen(
     onShareAll: () -> Unit,
     onCopyAll: () -> Unit,
     onCopyPoemOnly: () -> Unit = {},
+    onCopyBeyt: (Int) -> Unit = {},
+    onShareBeyt: (Int) -> Unit = {},
     onToggleFavorite: () -> Unit,
     onToggleBeytMeaning: (Int) -> Unit,
     onToggleAllBeytMeanings: () -> Unit,
@@ -182,6 +193,12 @@ fun FalReadingScreen(
     // On the poem/reading screen, pressing system Back returns to the initial Hafezieh screen and resumes music.
     BackHandler(onBack = onResetToIntention)
 
+    val isScrolledPastHero by remember(listState) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 72
+        }
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -199,11 +216,9 @@ fun FalReadingScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-            // 1. Clean Hero Banner with Top Controls (Music and Font Size Only)
+            // 1. Clean Hero Banner with Font Size Control (Music Icon Pinned Floating Above Scroll)
             item(key = "hero_header") {
                 HafezHeroBanner(
-                    isBackgroundMusicEnabled = isBackgroundMusicActive,
-                    onToggleBackgroundMusic = onToggleBackgroundMusic,
                     onCycleFontSize = onCycleFontSize,
                 )
             }
@@ -327,6 +342,8 @@ fun FalReadingScreen(
                             onOpenBrowse = onOpenBrowse,
                             onToggleFavorite = onToggleFavorite,
                             onCopyPoemOnly = onCopyPoemOnly,
+                            onCopyBeyt = onCopyBeyt,
+                            onShareBeyt = onShareBeyt,
                             onToggleBeytMeaning = onToggleBeytMeaning,
                             onToggleAllBeytMeanings = onToggleAllBeytMeanings,
                         )
@@ -426,6 +443,90 @@ fun FalReadingScreen(
                             )
                         }
                     }
+                }
+            }
+
+            // Always-Visible Floating Music Toggle Pinned at Top-Right Across Every Scroll Position
+            val floatingMusicInteraction = remember { MutableInteractionSource() }
+            val musicTopPadding by animateDpAsState(
+                targetValue = if (isScrolledPastHero) 10.dp else 26.dp,
+                animationSpec = tween(200),
+                label = "floating_music_top_padding",
+            )
+            val musicHorizontalPadding by animateDpAsState(
+                targetValue = if (isScrolledPastHero) 12.dp else 30.dp,
+                animationSpec = tween(200),
+                label = "floating_music_horizontal_padding",
+            )
+            val musicElevation by animateDpAsState(
+                targetValue = if (isScrolledPastHero) 8.dp else 3.dp,
+                animationSpec = tween(200),
+                label = "floating_music_elevation",
+            )
+            val musicBgColor by animateColorAsState(
+                targetValue = when {
+                    isScrolledPastHero && isBackgroundMusicActive -> Color(0xFF00897B)
+                    isScrolledPastHero && !isBackgroundMusicActive -> if (ext.isDark) {
+                        Color(0xEB334155)
+                    } else {
+                        Color(0xEB1E293B)
+                    }
+                    isBackgroundMusicActive -> Color(0x730F3D3E)
+                    else -> Color(0x52090E1E)
+                },
+                animationSpec = tween(200),
+                label = "floating_music_bg",
+            )
+            val musicBorderColor by animateColorAsState(
+                targetValue = when {
+                    isBackgroundMusicActive -> Color(0xCC99F6E4)
+                    isScrolledPastHero -> Color(0x88FFFFFF)
+                    else -> Color(0x4DFFFFFF)
+                },
+                animationSpec = tween(200),
+                label = "floating_music_border",
+            )
+            val musicIconTint by animateColorAsState(
+                targetValue = when {
+                    isScrolledPastHero -> Color.White
+                    isBackgroundMusicActive -> Color(0xFF99F6E4)
+                    else -> Color(0xCCFFFFFF)
+                },
+                animationSpec = tween(200),
+                label = "floating_music_tint",
+            )
+
+            Surface(
+                onClick = onToggleBackgroundMusic,
+                interactionSource = floatingMusicInteraction,
+                shape = CircleShape,
+                color = musicBgColor,
+                shadowElevation = musicElevation,
+                border = BorderStroke(1.2.dp, musicBorderColor),
+                modifier = Modifier
+                    .align(AbsoluteAlignment.TopRight)
+                    .padding(top = musicTopPadding, start = musicHorizontalPadding, end = musicHorizontalPadding)
+                    .size(48.dp)
+                    .pressBounceScale(floatingMusicInteraction)
+                    .testTag("bg_music_toggle_button"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isBackgroundMusicActive) {
+                            Icons.Rounded.MusicNote
+                        } else {
+                            Icons.Rounded.MusicOff
+                        },
+                        contentDescription = stringResource(
+                            if (isBackgroundMusicActive) {
+                                R.string.bg_music_mute_desc
+                            } else {
+                                R.string.bg_music_unmute_desc
+                            },
+                        ),
+                        tint = musicIconTint,
+                        modifier = Modifier.size(21.dp),
+                    )
                 }
             }
         }
@@ -853,12 +954,9 @@ private fun FullScreenHafezIntentionView(
 
 @Composable
 private fun HafezHeroBanner(
-    isBackgroundMusicEnabled: Boolean,
-    onToggleBackgroundMusic: () -> Unit,
     onCycleFontSize: () -> Unit,
 ) {
     val ext = FalTheme.extendedColors
-    val musicInteraction = remember { MutableInteractionSource() }
     val fontInteraction = remember { MutableInteractionSource() }
 
     Card(
@@ -907,68 +1005,27 @@ private fun HafezHeroBanner(
                     ),
             )
 
-            // Top Action Controls: ONLY Music Icon (Start/Right) and Font Size Icon (End/Left)
-            Row(
+            // Top-Left Font Size Control (Music Control Floats Pinned at Top-Right Above Scroll)
+            Surface(
+                onClick = onCycleFontSize,
+                interactionSource = fontInteraction,
+                shape = CircleShape,
+                color = Color(0x52090E1E),
+                border = BorderStroke(1.dp, Color(0x4DFFFFFF)),
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .align(AbsoluteAlignment.TopLeft)
+                    .padding(14.dp)
+                    .size(48.dp)
+                    .pressBounceScale(fontInteraction)
+                    .testTag("font_size_button"),
             ) {
-                Surface(
-                    onClick = onToggleBackgroundMusic,
-                    interactionSource = musicInteraction,
-                    shape = CircleShape,
-                    color = if (isBackgroundMusicEnabled) Color(0x660F3D3E) else Color(0x52090E1E),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isBackgroundMusicEnabled) Color(0x992DD4BF) else Color(0x4DFFFFFF),
-                    ),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .pressBounceScale(musicInteraction)
-                        .testTag("bg_music_toggle_button"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isBackgroundMusicEnabled) {
-                                Icons.Rounded.MusicNote
-                            } else {
-                                Icons.Rounded.MusicOff
-                            },
-                            contentDescription = stringResource(
-                                if (isBackgroundMusicEnabled) {
-                                    R.string.bg_music_mute_desc
-                                } else {
-                                    R.string.bg_music_unmute_desc
-                                },
-                            ),
-                            tint = if (isBackgroundMusicEnabled) Color(0xFF99F6E4) else Color(0xCCFFFFFF),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-
-                Surface(
-                    onClick = onCycleFontSize,
-                    interactionSource = fontInteraction,
-                    shape = CircleShape,
-                    color = Color(0x52090E1E),
-                    border = BorderStroke(1.dp, Color(0x4DFFFFFF)),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .pressBounceScale(fontInteraction)
-                        .testTag("font_size_button"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.FormatSize,
-                            contentDescription = stringResource(R.string.font_size_toggle_desc),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.FormatSize,
+                        contentDescription = stringResource(R.string.font_size_toggle_desc),
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
 
@@ -989,6 +1046,7 @@ private fun HafezHeroBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun GhazalPoemSection(
     ghazal: Ghazal,
@@ -1002,13 +1060,17 @@ private fun GhazalPoemSection(
     onOpenBrowse: () -> Unit = {},
     onToggleFavorite: () -> Unit = {},
     onCopyPoemOnly: () -> Unit = {},
+    onCopyBeyt: (Int) -> Unit = {},
+    onShareBeyt: (Int) -> Unit = {},
     onToggleBeytMeaning: (Int) -> Unit = {},
     onToggleAllBeytMeanings: () -> Unit = {},
 ) {
     val meaningFontSize = (14.5f * fontScale).sp
     val meaningLineHeight = (26.5f * fontScale).sp
     val textMeasurer = rememberTextMeasurer()
+    val haptic = LocalHapticFeedback.current
     val ext = FalTheme.extendedColors
+    var selectedBeytForActions by remember(ghazal.id) { mutableStateOf<Int?>(null) }
 
     Column(
         modifier = Modifier
@@ -1018,15 +1080,15 @@ private fun GhazalPoemSection(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Header Row 1: Ghazal Number Badge + Search Button beside it, and "کپی شعر" on the left
-        Row(
+        // Unified Compact Header Row: [Ghazal Number Badge + Search] on Start/Right and [Copy Poem + Heart Favorite] on End/Left
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 GhazalNumberBadge(
                     currentGhazal = ghazal,
@@ -1047,14 +1109,14 @@ private fun GhazalPoemSection(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Search,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(15.dp),
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
                     Text(
                         text = "جستجو",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -1063,147 +1125,60 @@ private fun GhazalPoemSection(
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
-
-            val copyPoemInteraction = remember { MutableInteractionSource() }
-            FilledTonalButton(
-                onClick = onCopyPoemOnly,
-                interactionSource = copyPoemInteraction,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
-                    .pressBounceScale(copyPoemInteraction)
-                    .testTag("copy_poem_only_button"),
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f)),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ),
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ContentCopy,
-                    contentDescription = stringResource(R.string.action_copy_poem_only),
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = stringResource(R.string.action_copy_poem_only),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                )
-            }
-        }
-
-        // Header Row 2: Verse Count Badge (Right) + Expand All Meanings + Heart Favorite Button to its Left
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
-            ) {
-                Text(
-                    text = stringResource(R.string.beyt_count_label, PersianNumbers.toPersian(ghazal.beyts.size)),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                )
-            }
-
-            val toggleAllInteraction = remember { MutableInteractionSource() }
-            val toggleAllBg by animateColorAsState(
-                targetValue = if (areAllBeytsExpanded) {
-                    MaterialTheme.colorScheme.secondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer
-                },
-                animationSpec = tween(200),
-                label = "toggle_all_bg",
-            )
-            val toggleAllFg by animateColorAsState(
-                targetValue = if (areAllBeytsExpanded) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                },
-                animationSpec = tween(200),
-                label = "toggle_all_fg",
-            )
-
-            val favInteraction = remember { MutableInteractionSource() }
-            val favBg by animateColorAsState(
-                targetValue = if (isFavorite) ext.favoriteAccent else ext.favoriteContainer,
-                animationSpec = tween(220),
-                label = "fav_poem_row_bg",
-            )
-            val favTint by animateColorAsState(
-                targetValue = if (isFavorite) Color.White else ext.favoriteAccent,
-                animationSpec = tween(220),
-                label = "fav_poem_row_tint",
-            )
-            val favIconScale by animateFloatAsState(
-                targetValue = if (isFavorite) 1.14f else 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-                label = "fav_poem_row_scale",
-            )
-
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                val copyPoemInteraction = remember { MutableInteractionSource() }
                 FilledTonalButton(
-                    onClick = onToggleAllBeytMeanings,
-                    interactionSource = toggleAllInteraction,
+                    onClick = onCopyPoemOnly,
+                    interactionSource = copyPoemInteraction,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
-                        .pressBounceScale(toggleAllInteraction)
-                        .testTag("toggle_all_beyt_meanings_button"),
+                        .pressBounceScale(copyPoemInteraction)
+                        .testTag("copy_poem_only_button"),
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(
-                        1.dp,
-                        if (areAllBeytsExpanded) {
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f)
-                        } else {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-                        },
-                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f)),
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = toggleAllBg,
-                        contentColor = toggleAllFg,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
                 ) {
                     Icon(
-                        imageVector = if (areAllBeytsExpanded) {
-                            Icons.Rounded.UnfoldLess
-                        } else {
-                            Icons.Rounded.UnfoldMore
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.action_copy_poem_only),
+                        modifier = Modifier.size(15.dp),
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = stringResource(
-                            if (areAllBeytsExpanded) {
-                                R.string.action_collapse_all_meanings
-                            } else {
-                                R.string.action_expand_all_meanings
-                            },
-                        ),
+                        text = stringResource(R.string.action_copy_poem_only),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         maxLines = 1,
                     )
                 }
 
-                // Heart Favorite Button positioned immediately to the LEFT of "باز کردن همهٔ معانی" (End in RTL)
+                // Heart Favorite Button positioned right beside "کپی شعر"
+                val favInteraction = remember { MutableInteractionSource() }
+                val favBg by animateColorAsState(
+                    targetValue = if (isFavorite) ext.favoriteAccent else ext.favoriteContainer,
+                    animationSpec = tween(220),
+                    label = "fav_poem_row_bg",
+                )
+                val favTint by animateColorAsState(
+                    targetValue = if (isFavorite) Color.White else ext.favoriteAccent,
+                    animationSpec = tween(220),
+                    label = "fav_poem_row_tint",
+                )
+                val favIconScale by animateFloatAsState(
+                    targetValue = if (isFavorite) 1.14f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "fav_poem_row_scale",
+                )
+
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -1227,7 +1202,7 @@ private fun GhazalPoemSection(
                         ),
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 11.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -1252,9 +1227,11 @@ private fun GhazalPoemSection(
 
         PersianOrnamentalDivider()
 
-        // Open, Frameless Verses — Strictly Single-Line per Hemistich with Compact Word Spacing
+        // Open, Frameless Verses — Strictly Single-Line per Hemistich with Long-Press Share & Copy Per Beyt
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }.toInt().coerceAtLeast(1)
+            val availableWidthPx = with(LocalDensity.current) { (maxWidth - 12.dp).coerceAtLeast(1.dp).toPx() }
+                .toInt()
+                .coerceAtLeast(1)
             val uniformFit = remember(ghazal.id, availableWidthPx) {
                 SingleLineHemistich.computeUniformGhazalFit(
                     ghazal = ghazal,
@@ -1281,6 +1258,7 @@ private fun GhazalPoemSection(
             ) {
                 ghazal.beyts.forEachIndexed { idx, beyt ->
                     val isExpanded = idx in expandedBeytIndices
+                    val isSelectedForActions = selectedBeytForActions == idx
                     val resolvedMeaning = remember(ghazal.id, idx) {
                         ghazal.resolveBeytMeaning(idx)
                     }
@@ -1337,43 +1315,213 @@ private fun GhazalPoemSection(
                         )
                     }
 
+                    val beytHighlightBg by animateColorAsState(
+                        targetValue = if (isSelectedForActions) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.42f else 0.50f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(180),
+                        label = "beyt_select_bg_$idx",
+                    )
+                    val beytHighlightBorder by animateColorAsState(
+                        targetValue = if (isSelectedForActions) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(180),
+                        label = "beyt_select_border_$idx",
+                    )
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = compactFirst,
-                            fontFamily = AmiriPoemFontFamily,
-                            fontSize = beytFontSp.sp,
-                            lineHeight = beytLineHeight,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Start,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        // Floating Share & Copy Bar Appearing Directly Above This Couplet on Long-Press
+                        AnimatedVisibility(
+                            visible = isSelectedForActions,
+                            enter = fadeIn(animationSpec = tween(160)) +
+                                expandVertically(
+                                    expandFrom = Alignment.Bottom,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.82f,
+                                        stiffness = 460f,
+                                    ),
+                                ),
+                            exit = fadeOut(animationSpec = tween(130)) +
+                                shrinkVertically(
+                                    shrinkTowards = Alignment.Bottom,
+                                    animationSpec = tween(150),
+                                ),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 2.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shadowElevation = 6.dp,
+                                    border = BorderStroke(
+                                        width = 1.2.dp,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.48f),
+                                    ),
+                                    modifier = Modifier.testTag("beyt_action_bar_$idx"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        val shareBeytInteraction = remember { MutableInteractionSource() }
+                                        FilledTonalButton(
+                                            onClick = {
+                                                selectedBeytForActions = null
+                                                onShareBeyt(idx)
+                                            },
+                                            interactionSource = shareBeytInteraction,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                                                .pressBounceScale(shareBeytInteraction)
+                                                .testTag("beyt_share_button_$idx"),
+                                            shape = RoundedCornerShape(50),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Share,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = stringResource(R.string.action_share),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
+                                                maxLines = 1,
+                                            )
+                                        }
 
-                        Text(
-                            text = compactSecond,
-                            fontFamily = AmiriPoemFontFamily,
-                            fontSize = beytFontSp.sp,
-                            lineHeight = beytLineHeight,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDark) {
-                                MaterialTheme.colorScheme.onBackground
-                            } else {
-                                Color(0xFF062C3B)
-                            },
-                            textAlign = TextAlign.End,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                                        val copyBeytInteraction = remember { MutableInteractionSource() }
+                                        FilledTonalButton(
+                                            onClick = {
+                                                selectedBeytForActions = null
+                                                onCopyBeyt(idx)
+                                            },
+                                            interactionSource = copyBeytInteraction,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                                                .pressBounceScale(copyBeytInteraction)
+                                                .testTag("beyt_copy_button_$idx"),
+                                            shape = RoundedCornerShape(50),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.ContentCopy,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = stringResource(R.string.action_copy),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                ),
+                                                maxLines = 1,
+                                            )
+                                        }
+
+                                        IconButton(
+                                            onClick = { selectedBeytForActions = null },
+                                            modifier = Modifier.testTag("beyt_action_close_button_$idx"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = stringResource(R.string.beyt_action_close_desc),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Individual Long-Pressable Couplet Container
+                        val beytLongClickLabel = stringResource(R.string.beyt_long_press_label)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(beytHighlightBg)
+                                .border(
+                                    width = 1.dp,
+                                    color = beytHighlightBorder,
+                                    shape = RoundedCornerShape(14.dp),
+                                )
+                                .combinedClickable(
+                                    onClick = {
+                                        if (isSelectedForActions) {
+                                            selectedBeytForActions = null
+                                        }
+                                    },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selectedBeytForActions = idx
+                                    },
+                                    onLongClickLabel = beytLongClickLabel,
+                                )
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .testTag("beyt_item_$idx"),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = compactFirst,
+                                fontFamily = AmiriPoemFontFamily,
+                                fontSize = beytFontSp.sp,
+                                lineHeight = beytLineHeight,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                textAlign = TextAlign.Start,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            Text(
+                                text = compactSecond,
+                                fontFamily = AmiriPoemFontFamily,
+                                fontSize = beytFontSp.sp,
+                                lineHeight = beytLineHeight,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) {
+                                    MaterialTheme.colorScheme.onBackground
+                                } else {
+                                    Color(0xFF062C3B)
+                                },
+                                textAlign = TextAlign.End,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
 
                         // Per-Beyt Expandable Meaning Trigger Row
                         val toggleInteraction = remember { MutableInteractionSource() }
@@ -1613,7 +1761,7 @@ private fun GhazalNumberBadge(
         Box(
             modifier = Modifier
                 .background(Brush.horizontalGradient(colors = badgeGradient))
-                .padding(horizontal = 13.dp, vertical = 7.dp),
+                .padding(horizontal = 11.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -1624,8 +1772,9 @@ private fun GhazalNumberBadge(
                     ),
                     query = highlightQuery,
                 ),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                 color = Color.White,
+                maxLines = 1,
             )
         }
     }

@@ -147,4 +147,9 @@
     <string name="hafez_portrait_desc">نگارهٔ خواجه حافظ شیرازی</string>
     <string name="bottom_bar_collapse_desc">جمع کردن نوار پایین</string>
     <string name="bottom_bar_expand_desc">باز کردن نوار پایین</string>
+    <string name="action_copy">کپی</string>
+    <string name="beyt_action_close_desc">بستن منوی بیت</string>
+    <string name="beyt_long_press_label">برای کپی یا اشتراک این بیت نگه دارید</string>
+    <string name="snackbar_beyt_copied">بیت در حافظه کپی شد.</string>
+    <string name="snackbar_beyt_share_fallback_copied">پنجرهٔ اشتراک‌گذاری در دسترس نبود؛ بیت در حافظه کپی شد.</string>
 </resources>

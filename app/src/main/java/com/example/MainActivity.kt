@@ -230,6 +230,35 @@ fun FalHafezApp(
             }
         }
 
+        val copySingleBeyt: (Int) -> Unit = { beytIndex ->
+            val text = viewModel.buildCopyableBeytText(beytIndex)
+            if (text.isNotBlank()) {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("بیت حافظ", text))
+                viewModel.notifyBeytCopied()
+            }
+        }
+
+        val shareSingleBeyt: (Int) -> Unit = { beytIndex ->
+            val text = viewModel.buildShareableBeytText(beytIndex)
+            if (text.isNotBlank()) {
+                val shareLaunched = runCatching {
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "بیتی از حافظ شیرازی")
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    val chooser = Intent.createChooser(sendIntent, shareChooserTitle)
+                    context.startActivity(chooser)
+                }.isSuccess
+                if (!shareLaunched) {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("بیت حافظ", text))
+                    viewModel.notifyBeytShareFallbackCopied()
+                }
+            }
+        }
+
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isExpandedWidth = maxWidth >= 720.dp
             var isBottomBarExpanded by rememberSaveable { mutableStateOf(true) }
@@ -353,6 +382,8 @@ fun FalHafezApp(
                                         onShareAll = shareFullReading,
                                         onCopyAll = copyFullReading,
                                         onCopyPoemOnly = copyPoemOnly,
+                                        onCopyBeyt = copySingleBeyt,
+                                        onShareBeyt = shareSingleBeyt,
                                         onToggleFavorite = viewModel::toggleCurrentFavorite,
                                         onToggleBeytMeaning = viewModel::toggleBeytMeaning,
                                         onToggleAllBeytMeanings = viewModel::toggleAllBeytMeanings,

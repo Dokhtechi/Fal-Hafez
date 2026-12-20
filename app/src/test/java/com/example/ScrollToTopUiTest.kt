@@ -35,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ScrollToTopUiTest {
 
     @get:Rule
@@ -112,10 +112,11 @@ class ScrollToTopUiTest {
         composeTestRule.onNodeWithContentDescription("رفتن به پایین صفحه").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("رفتن به بالای صفحه").assertIsDisplayed()
 
-        // Tap scroll-down -> reaches bottom repeat actions
+        // Tap scroll-down -> reaches bottom repeat actions while music toggle stays visible
         composeTestRule.onNodeWithTag("bottom_bar_scroll_to_bottom_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("draw_random_fal_bottom_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("bg_music_toggle_button").assertIsDisplayed()
 
         // Collapse bottom bar -> both scroll arrows remain visible and functional
         composeTestRule.onNodeWithTag("bottom_bar_drawer_handle").performClick()
